@@ -1,5 +1,7 @@
 /** What is in each level. Change these to change the game. */
 
+import type { SongName } from "./songs";
+
 export const SEABED = -9;
 
 export interface Rock {
@@ -33,7 +35,7 @@ export type GemSpot = [x: number, y: number, z: number] | { wall: Rock; angle: n
 export interface Design {
   /** Put this after # in the web address to start here. */
   name: string;
-  song: "bouncy" | "snowy" | "stompy";
+  song: SongName;
   start: [x: number, y: number, z: number];
   /** Swimmers are kept inside this circle. */
   world: { x: number; z: number; radius: number };

@@ -1,55 +1,17 @@
 import * as Tone from "tone";
+import { chordNotes, chordRoot, SONGS, type SongName } from "./songs";
 
-/** The notes of the bouncy tune, with eight steps in each bar. */
-const BARS = [
-  { bass: "C2", chord: ["E4", "G4", "C5"], tune: "E5 . G5 . C6 . G5 ." },
-  { bass: "A1", chord: ["E4", "A4", "C5"], tune: "A5 . G5 E5 . . C5 ." },
-  { bass: "F1", chord: ["F4", "A4", "C5"], tune: "F5 . A5 . C6 . A5 ." },
-  { bass: "G1", chord: ["D4", "G4", "B4"], tune: "G5 . . D5 G5 . . ." },
-  { bass: "C2", chord: ["E4", "G4", "C5"], tune: "E5 . G5 . C6 . D6 ." },
-  { bass: "E2", chord: ["E4", "G4", "B4"], tune: "B5 . G5 . E5 . . ." },
-  { bass: "F1", chord: ["F4", "A4", "C5"], tune: "F5 . G5 A5 . C6 . A5" },
-  { bass: "G1", chord: ["D4", "G4", "B4"], tune: "G5 . D5 . G5 . . ." },
-].map((bar) => ({ ...bar, tune: bar.tune.split(" ") }));
-
-/** A fast, stompy chase tune for the big monster. */
-const STOMPS = [
-  { bass: "A1", chord: ["A3", "C4", "E4"], tune: "A4 A4 C5 A4 D5 A4 C5 B4" },
-  { bass: "A1", chord: ["A3", "C4", "E4"], tune: "A4 A4 E5 . D5 C5 B4 ." },
-  { bass: "F1", chord: ["A3", "C4", "F4"], tune: "F4 A4 C5 A4 F5 . E5 D5" },
-  { bass: "G1", chord: ["G3", "B3", "D4"], tune: "D5 . B4 D5 G5 . F5 ." },
-  { bass: "A1", chord: ["A3", "C4", "E4"], tune: "E5 E5 . E5 D5 C5 D5 E5" },
-  { bass: "C2", chord: ["G3", "C4", "E4"], tune: "G5 . E5 C5 G5 . E5 ." },
-  { bass: "D2", chord: ["A3", "D4", "F4"], tune: "F5 E5 D5 . A5 . F5 D5" },
-  { bass: "E2", chord: ["G#3", "B3", "E4"], tune: "E5 . G#5 . B5 B5 B5 ." },
-].map((bar) => ({ ...bar, tune: bar.tune.split(" ") }));
-
-/** Slow chords for the snow, each two bars long. */
-const PADS = [
-  ["C3", "G3", "D4", "E4"],
-  ["A2", "E3", "B3", "C4"],
-  ["F2", "C3", "E4", "A4"],
-  ["G2", "D3", "B3", "E4"],
-];
 /** The icy bells pick from these notes, so they never clash. */
 const BELLS = ["C5", "D5", "E5", "G5", "A5", "C6", "D6", "E6"];
-
-/** How each song sounds in the air and in the water. */
-const SONGS = {
-  bouncy: {
-    dry: { tempo: 116, cutoff: 9000, echo: 0, wobble: 0 },
-    wet: { tempo: 84, cutoff: 750, echo: 0.4, wobble: 0.6 },
-  },
-  stompy: {
-    dry: { tempo: 156, cutoff: 9000, echo: 0, wobble: 0 },
-    wet: { tempo: 104, cutoff: 700, echo: 0.4, wobble: 0.6 },
-  },
-  snowy: {
-    dry: { tempo: 66, cutoff: 5000, echo: 0.35, wobble: 0 },
-    wet: { tempo: 48, cutoff: 600, echo: 0.5, wobble: 0.6 },
-  },
+/** How far above the root each bass note is, for a major or minor chord. */
+const BASS_STEPS: Record<string, (minor: boolean) => number> = {
+  1: () => 0,
+  3: (minor) => (minor ? 3 : 4),
+  5: () => 7,
+  7: () => 10,
+  8: () => 12,
 };
-type Song = keyof typeof SONGS;
+const FILL = { snare: "....x..ox.xoxxxx", kick: "x.....x...x.x..." };
 
 const MUTE_KEY = "gogo-muted";
 
@@ -60,7 +22,7 @@ export class Sound {
   muted = false;
 
   private underwater = false;
-  private song: Song = "bouncy";
+  private song: SongName = "bouncy";
   private music: ReturnType<typeof createMusic> | null = null;
   private effects: ReturnType<typeof createEffects> | null = null;
 
@@ -103,7 +65,7 @@ export class Sound {
     this.music?.setUnderwater(underwater);
   }
 
-  setSong(song: Song) {
+  setSong(song: SongName) {
     this.song = song;
     this.music?.setSong(song);
   }
@@ -114,6 +76,9 @@ export class Sound {
 
   private start() {
     if (this.output) return;
+    // Plans the music further ahead, so that it survives a stutter. Sound
+    // effects don't wait for this.
+    Tone.getContext().lookAhead = 0.2;
     this.output = new Tone.Gain(0.8).toDestination();
     this.effects = createEffects(this.output);
     this.music = createMusic(this.output);
@@ -128,105 +93,162 @@ export class Sound {
 }
 
 function createMusic(output: Tone.Gain) {
-  const wobble = new Tone.Vibrato({ frequency: 2.5, depth: 0.25, wet: 0 }).connect(output);
-  const echo = new Tone.FeedbackDelay({ delayTime: 0.33, feedback: 0.4, wet: 0 }).connect(wobble);
-  const filter = new Tone.Filter(SONGS.bouncy.dry.cutoff, "lowpass").connect(echo);
+  const squeeze = new Tone.Compressor({ threshold: -18, ratio: 3 }).connect(output);
+  const wobble = new Tone.Vibrato({ frequency: 2.5, depth: 0.25, wet: 0 }).connect(squeeze);
+  const filter = new Tone.Filter(SONGS.bouncy.dry.cutoff, "lowpass").connect(wobble);
+  const echo = new Tone.FeedbackDelay({ delayTime: "8n.", feedback: 0.35, wet: 0 }).connect(filter);
+  const hall = new Tone.Reverb({ decay: 5, wet: 0.5 }).connect(filter);
+  const left = new Tone.Panner(-0.35).connect(echo);
+  const right = new Tone.Panner(0.35).connect(filter);
 
+  // The tunes.
   const lead = new Tone.Synth({
-    volume: -17,
-    oscillator: { type: "square8" },
-    envelope: { attack: 0.01, decay: 0.15, sustain: 0.25, release: 0.15 },
-  }).connect(filter);
+    volume: -18,
+    oscillator: { type: "fatsquare8", count: 2, spread: 12 },
+    envelope: { attack: 0.01, decay: 0.15, sustain: 0.3, release: 0.15 },
+  }).connect(echo);
+  const second = new Tone.Synth({
+    volume: -23,
+    oscillator: { type: "triangle8" },
+    envelope: { attack: 0.01, decay: 0.15, sustain: 0.3, release: 0.15 },
+  }).connect(right);
   const bubbleLead = new Tone.Synth({
     volume: -14,
     oscillator: { type: "sine" },
     envelope: { attack: 0.06, decay: 0.3, sustain: 0.4, release: 0.8 },
-  }).connect(filter);
-  const chords = new Tone.PolySynth(Tone.Synth, {
-    volume: -23,
+  }).connect(echo);
+  const softLead = new Tone.Synth({
+    volume: -15,
     oscillator: { type: "triangle" },
-    envelope: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.2 },
-  }).connect(filter);
-  const bass = new Tone.Synth({
-    volume: -11,
+    envelope: { attack: 0.05, decay: 0.4, sustain: 0.35, release: 1.2 },
+  }).connect(hall);
+  const sparkle = new Tone.Synth({
+    volume: -25,
     oscillator: { type: "triangle" },
-    envelope: { attack: 0.01, decay: 0.25, sustain: 0.3, release: 0.1 },
-  }).connect(filter);
+    envelope: { attack: 0.005, decay: 0.12, sustain: 0.05, release: 0.1 },
+  }).connect(left);
 
-  const kick = new Tone.MembraneSynth({
+  // The chords.
+  const strum = new Tone.PolySynth(Tone.Synth, {
+    volume: -23,
+    oscillator: { type: "triangle8" },
+    envelope: { attack: 0.005, decay: 0.15, sustain: 0.08, release: 0.15 },
+  }).connect(right);
+  const pad = new Tone.PolySynth(Tone.Synth, {
+    volume: -20,
+    oscillator: { type: "triangle" },
+    envelope: { attack: 0.8, decay: 1, sustain: 0.7, release: 2 },
+  }).connect(hall);
+
+  // The rhythm. The bass has some higher notes in it so that it can still be
+  // heard on a phone or a tablet.
+  const bassTone = new Tone.Filter(900, "lowpass").connect(filter);
+  const bass = new Tone.Synth({
     volume: -10,
+    oscillator: { type: "sawtooth8" },
+    envelope: { attack: 0.008, decay: 0.2, sustain: 0.45, release: 0.08 },
+  }).connect(bassTone);
+  const kick = new Tone.MembraneSynth({
+    volume: -9,
     octaves: 5,
     envelope: { attack: 0.001, decay: 0.25, sustain: 0, release: 0.1 },
   }).connect(filter);
-  const drum = (volume: number, decay: number, type: "white" | "pink") =>
+  const noise = (volume: number, decay: number, type: "white" | "pink", to: Tone.InputNode) =>
     new Tone.NoiseSynth({
       volume,
       noise: { type },
       envelope: { attack: 0.001, decay, sustain: 0 },
-    }).connect(filter);
-  const snare = drum(-17, 0.14, "pink");
-  const hat = drum(-32, 0.04, "white");
+    }).connect(to);
+  const snare = noise(-13, 0.14, "pink", filter);
+  const hat = noise(-19, 0.04, "white", new Tone.Filter(7000, "highpass").connect(left));
 
-  let wet = false;
-  /** Plays a tune. Driving ones add drums and a galloping bass. */
-  const play = (bars: typeof BARS, driving = false) => new Tone.Sequence<number>(
-    (time, step) => {
-      const bar = bars[Math.floor(step / 8)];
-      const beat = step % 8;
-      const note = bar.tune[beat];
-      if (note !== ".") {
-        if (wet) bubbleLead.triggerAttackRelease(Tone.Frequency(note).transpose(-12).toFrequency(), "4n", time);
-        else lead.triggerAttackRelease(note, "8n", time);
-      }
-      if (driving) {
-        const octave = Tone.Frequency(bar.bass).transpose(beat % 2 ? 12 : 0).toFrequency();
-        bass.triggerAttackRelease(octave, "16n", time);
-        if (beat % 4 === 0 || beat === 3) kick.triggerAttackRelease("C1", "8n", time);
-        if (beat % 4 === 2) snare.triggerAttackRelease("16n", time);
-        hat.triggerAttackRelease("32n", time);
-      } else if (beat % 4 === 0) {
-        bass.triggerAttackRelease(bar.bass, "8n", time);
-      }
-      if (beat % 4 === 2) chords.triggerAttackRelease(bar.chord, "16n", time);
-    },
-    Array.from({ length: bars.length * 8 }, (_, i) => i),
-    "8n",
-  );
-
-  // The snow music: soft chords, a little wind, and bells now and then.
-  const hall = new Tone.Reverb({ decay: 6, wet: 0.6 }).connect(filter);
-  const pad = new Tone.PolySynth(Tone.Synth, {
-    volume: -10,
-    oscillator: { type: "triangle" },
-    envelope: { attack: 2, decay: 1, sustain: 0.7, release: 4 },
-  }).connect(hall);
+  // For the snow: a little wind, and bells now and then.
   const bells = new Tone.PolySynth(Tone.Synth, {
-    volume: -11,
+    volume: -17,
     oscillator: { type: "sine" },
     envelope: { attack: 0.005, decay: 1.2, sustain: 0, release: 1.2 },
   }).connect(hall);
   const gusts = new Tone.AutoFilter({ frequency: 0.08, baseFrequency: 250, octaves: 2 })
     .connect(filter)
     .start();
-  const wind = new Tone.Noise({ type: "pink", volume: -29, fadeIn: 2, fadeOut: 1 }).connect(gusts);
-  const snowy = new Tone.Sequence<number>(
-    (time, step) => {
-      if (step % 16 === 0) pad.triggerAttackRelease(PADS[step / 16], "1m + 2n", time);
-      if (Math.random() < (step % 4 === 0 ? 0.55 : 0.16)) {
-        const note = BELLS[Math.floor(Math.random() * BELLS.length)];
-        bells.triggerAttackRelease(note, "4n", time, 0.4 + Math.random() * 0.6);
-      }
-    },
-    Array.from({ length: PADS.length * 16 }, (_, i) => i),
-    "8n",
-  );
+  const wind = new Tone.Noise({ type: "pink", volume: -30, fadeIn: 2, fadeOut: 1 }).connect(gusts);
 
-  const parts = { bouncy: play(BARS), stompy: play(STOMPS, true), snowy };
   const transport = Tone.getTransport();
-  let song: Song | null = null;
+  let wet = false;
+  let current: SongName | null = null;
+  let step = 0;
+  let latest = 0;
+
+  const loudness = (mark: string | undefined) => (mark === "x" ? 1 : mark === "o" ? 0.4 : 0);
+  const shift = (note: string, semitones: number) =>
+    Tone.Frequency(note).transpose(semitones).toFrequency();
+
+  const playStep = (time: number) => {
+    if (!current) return;
+    const { sections, dreamy } = SONGS[current];
+    // Find the section and bar that this step falls in.
+    const length = sections.reduce((sum, { chords }) => sum + chords.length, 0);
+    let bar = Math.floor(step / 16) % length;
+    const beat = step % 16;
+    step++;
+    // If the device stutters, late steps all arrive at once. Skip them, as the
+    // instruments can't play two notes at the same moment.
+    if (time < latest + 0.02 || time < Tone.immediate()) return;
+    latest = time;
+    let index = 0;
+    while (bar >= sections[index].chords.length) bar -= sections[index++].chords.length;
+    const { groove, chords, tune, harmony, fill } = sections[index];
+    const chord = chords[bar];
+    const notes = chordNotes(chord);
+    const filling = fill && bar === chords.length - 1;
+    const soft = dreamy ? 0.5 : 1;
+
+    const thump = loudness((filling ? FILL : groove).kick[beat]);
+    if (thump) kick.triggerAttackRelease("C1", "8n", time, thump * soft);
+    const crack = loudness((filling ? FILL : groove).snare[beat]);
+    if (crack) snare.triggerAttackRelease("16n", time, crack * soft);
+    const tick = loudness(groove.hat[beat]);
+    if (tick && !wet) hat.triggerAttackRelease("32n", time, tick);
+
+    const degree = BASS_STEPS[groove.bass[beat]];
+    if (degree) {
+      const note = shift(chordRoot(chord), degree(/m(?!aj)/.test(chord)));
+      bass.triggerAttackRelease(note, dreamy ? "8n." : "16n.", time, dreamy ? 0.6 : 1);
+    }
+
+    const strummed = loudness(groove.strum?.[beat]);
+    if (strummed) strum.triggerAttackRelease(notes, "16n", time, strummed);
+    if (dreamy && beat === 0 && chords[bar - 1] !== chord) {
+      const bars = chords[bar + 1] === chord ? 2 : 1;
+      pad.triggerAttackRelease(notes, `${bars}m`, time);
+    }
+    const ripple = notes[Number(groove.sparkle?.[beat])];
+    if (ripple) sparkle.triggerAttackRelease(shift(ripple, 12), "16n", time);
+    if (dreamy && beat % 2 === 0 && Math.random() < 0.12) {
+      const note = BELLS[Math.floor(Math.random() * BELLS.length)];
+      bells.triggerAttackRelease(note, "4n", time, 0.3 + Math.random() * 0.5);
+    }
+
+    const note = beat % 2 === 0 ? tune?.[bar].split(" ")[beat / 2] : undefined;
+    if (!note || note === ".") return;
+    if (wet) bubbleLead.triggerAttackRelease(shift(note, -12), "4n", time);
+    else if (dreamy) softLead.triggerAttackRelease(note, "4n.", time);
+    else lead.triggerAttackRelease(note, "8n", time);
+    if (harmony && !wet) {
+      // The nearest note of the chord that is at least a third below.
+      const top = Tone.Frequency(note).toMidi() - 3;
+      const below = notes
+        .flatMap((n) => [0, 12, 24].map((up) => Tone.Frequency(n).toMidi() + up))
+        .filter((midi) => midi <= top);
+      second.triggerAttackRelease(Tone.Frequency(Math.max(...below), "midi").toFrequency(), "8n", time);
+    }
+  };
+  transport.scheduleRepeat(playStep, "16n", 0);
+  transport.swingSubdivision = "16n";
+
   const applyWater = (time: number) => {
-    if (!song) return;
-    const to = SONGS[song][wet ? "wet" : "dry"];
+    if (!current) return;
+    const to = SONGS[current][wet ? "wet" : "dry"];
     filter.frequency.rampTo(to.cutoff, time);
     echo.wet.rampTo(to.echo, time);
     wobble.wet.rampTo(to.wobble, time);
@@ -238,18 +260,18 @@ function createMusic(output: Tone.Gain) {
       wet = underwater;
       applyWater(0.5);
     },
-    setSong(next: Song) {
-      if (next === song) return;
-      song = next;
+    setSong(next: SongName) {
+      if (next === current) return;
+      current = next;
       transport.stop();
-      transport.cancel();
-      for (const part of Object.values(parts)) part.stop(0);
-      for (const synth of [chords, pad, bells]) synth.releaseAll();
-      if (song === "snowy") wind.start();
+      step = 0;
+      for (const synth of [strum, pad, bells]) synth.releaseAll();
+      if (SONGS[next].dreamy) wind.start();
       else if (wind.state === "started") wind.stop();
+      transport.swing = SONGS[next].swing;
       applyWater(0.1);
-      parts[song].start(0);
-      transport.start("+0.1", 0);
+      // Leaves time for the last notes of the song before.
+      transport.start("+0.3", 0);
     },
   };
 }
@@ -277,7 +299,7 @@ function createEffects(output: Tone.Gain) {
 
   // A synth can't be started twice at the same moment.
   let last = 0;
-  const soon = () => (last = Math.max(Tone.now(), last + 0.02));
+  const soon = () => (last = Math.max(Tone.immediate(), last + 0.02));
   const sweep = (stops: number[], each: number) => {
     const time = soon();
     slide.frequency.cancelScheduledValues(time);

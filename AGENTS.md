@@ -50,7 +50,9 @@ with ideas, and we build them and play them together.
 - `src/level.ts`: builds a level from its design, including the statues.
 - `src/gems.ts`: how gems look, sparkle and drop.
 - `src/baddies.ts`: how the monsters look and behave, including the big one.
-- `src/sound.ts`: music and sound effects, all made with Tone.js.
+- `src/songs.ts`: the tunes, chords, basslines and beats for each level.
+- `src/sound.ts`: the instruments that play them, and the sound effects, all made
+  with Tone.js.
 - `src/player.ts`: movement, climbing and swimming. Speeds are at the top.
 - `src/character.ts`: the person and their animation.
 - `src/camera.ts`, `src/input.ts`, `src/particles.ts`: camera, controls, effects.
