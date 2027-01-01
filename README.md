@@ -3,6 +3,8 @@
 A small low-poly 3D platformer. Run, jump, climb and swim around the islands to
 find all 12 gems, then climb the spire to the red flag.
 
+**[Play it in your browser](https://wilfred.github.io/gogo-platformer/)**
+
 ## Running
 
 ```bash
@@ -10,7 +12,8 @@ npm install
 npm run dev
 ```
 
-`npm run build` writes a static site to `dist/`.
+`npm run build` writes a static site to `dist/`. Every push to `main` is deployed
+to <https://wilfred.github.io/gogo-platformer/>.
 
 ## Controls
 
