@@ -1,0 +1,138 @@
+import nipplejs from "nipplejs";
+
+const KEYS: Record<string, string> = {
+  KeyW: "up",
+  ArrowUp: "up",
+  KeyS: "down",
+  ArrowDown: "down",
+  KeyA: "left",
+  ArrowLeft: "left",
+  KeyD: "right",
+  ArrowRight: "right",
+  Space: "jump",
+  ShiftLeft: "dive",
+  ShiftRight: "dive",
+  KeyC: "dive",
+};
+
+/** Keyboard, mouse and touch input, merged into one set of game actions. */
+export class Input {
+  onRestart = () => {};
+
+  private held = new Set<string>();
+  private jumpQueued = false;
+  private stick = { x: 0, y: 0 };
+  private look = { x: 0, y: 0 };
+
+  constructor(canvas: HTMLCanvasElement) {
+    addEventListener("keydown", (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.code === "KeyR" && !e.repeat) this.onRestart();
+      const action = KEYS[e.code];
+      // Leave Space alone when a button has focus, so it can be pressed.
+      if (!action || e.target instanceof HTMLButtonElement) return;
+      e.preventDefault();
+      if (!e.repeat) this.press(action);
+    });
+    addEventListener("keyup", (e) => {
+      const action = KEYS[e.code];
+      if (action) this.held.delete(action);
+    });
+    addEventListener("blur", () => this.held.clear());
+
+    this.bindLook(canvas);
+    this.bindTouch();
+  }
+
+  /** Movement with x to the right and y forwards, at most 1 long. */
+  get move() {
+    const axis = (pos: string, neg: string) =>
+      Number(this.held.has(pos)) - Number(this.held.has(neg));
+    const x = axis("right", "left") + this.stick.x;
+    const y = axis("up", "down") + this.stick.y;
+    const scale = 1 / Math.max(1, Math.hypot(x, y));
+    return { x: x * scale, y: y * scale };
+  }
+
+  get jumpHeld() {
+    return this.held.has("jump");
+  }
+
+  get diveHeld() {
+    return this.held.has("dive");
+  }
+
+  takeJump() {
+    const queued = this.jumpQueued;
+    this.jumpQueued = false;
+    return queued;
+  }
+
+  takeLook() {
+    const look = this.look;
+    this.look = { x: 0, y: 0 };
+    return look;
+  }
+
+  private press(action: string) {
+    this.held.add(action);
+    if (action === "jump") this.jumpQueued = true;
+  }
+
+  private bindLook(canvas: HTMLCanvasElement) {
+    let dragging: number | null = null;
+    canvas.addEventListener("pointerdown", (e) => {
+      dragging = e.pointerId;
+      canvas.setPointerCapture(e.pointerId);
+      if (e.pointerType === "mouse") {
+        // Dragging still works where pointer lock is refused.
+        Promise.resolve(canvas.requestPointerLock()).catch(() => {});
+      }
+    });
+    const release = (e: PointerEvent) => {
+      if (e.pointerId === dragging) dragging = null;
+    };
+    canvas.addEventListener("pointerup", release);
+    canvas.addEventListener("pointercancel", release);
+    canvas.addEventListener("pointermove", (e) => {
+      const locked = document.pointerLockElement === canvas;
+      if (!locked && e.pointerId !== dragging) return;
+      const speed = e.pointerType === "touch" ? 0.007 : 0.003;
+      this.look.x += e.movementX * speed;
+      this.look.y += e.movementY * speed;
+    });
+  }
+
+  private bindTouch() {
+    if (!matchMedia("(pointer: coarse)").matches) return;
+    document.body.classList.add("touch");
+
+    const stick = nipplejs.create({
+      zone: document.getElementById("stick")!,
+      mode: "static",
+      position: { left: "90px", bottom: "90px" },
+      size: 110,
+      color: { front: "#fffdf5", back: "#17313f55" },
+    });
+    stick.on("move", (e) => {
+      this.stick = { x: e.data.vector.x, y: e.data.vector.y };
+    });
+    stick.on("end", () => {
+      this.stick = { x: 0, y: 0 };
+    });
+
+    for (const [id, action] of [
+      ["btn-jump", "jump"],
+      ["btn-dive", "dive"],
+    ]) {
+      const button = document.getElementById(id)!;
+      button.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        this.press(action);
+      });
+      for (const type of ["pointerup", "pointercancel", "pointerleave"]) {
+        button.addEventListener(type, () => this.held.delete(action));
+      }
+    }
+  }
+}

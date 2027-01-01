@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Gogo Platformer</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+
+    <div id="hud">
+      <div id="gems"><i class="gem"></i><span id="gem-count">0 / 0</span></div>
+      <div id="message" role="status"></div>
+      <div id="hint"></div>
+    </div>
+
+    <div id="touch">
+      <div id="stick"></div>
+      <div id="buttons">
+        <button id="btn-dive" type="button">Down</button>
+        <button id="btn-jump" type="button">Jump</button>
+      </div>
+    </div>
+
+    <div id="win" hidden>
+      <div class="card">
+        <h1>You made it to the top!</h1>
+        <p id="win-time"></p>
+        <button id="again" type="button">Play again</button>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
