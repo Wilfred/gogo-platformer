@@ -1,7 +1,9 @@
 # Gogo Platformer
 
 A small low-poly 3D platformer. Run, jump, climb and swim around the islands to
-find all 17 gems, five of them on a giant stone monster, then climb the spire to the red flag.
+find all the gems, then climb to the red flag. There are two levels: sunny
+islands with a giant stone monster, and a [snowy
+one](https://wilfred.github.io/gogo-platformer/#snow) with a giant snowman.
 
 **[Play it in your browser](https://wilfred.github.io/gogo-platformer/)**
 
@@ -29,9 +31,9 @@ to <https://wilfred.github.io/gogo-platformer/>.
 | Sound on / off | M or the speaker button         | Speaker button        |
 
 Watch out for the grumpy little monsters: they bump you away, but jump on their
-heads and they squash flat and bounce you up.
+heads and they squash flat, bounce you up and disappear.
 
 Built with [Three.js](https://threejs.org), [Rapier](https://rapier.rs) for
 collisions, [nipplejs](https://github.com/yoannmoinet/nipplejs) for the touch
-stick, [Tone.js](https://tonejs.github.io) for sound and [Vite](https://vite.dev). The level layout is at the top of
-`src/level.ts`.
+stick, [Tone.js](https://tonejs.github.io) for sound and [Vite](https://vite.dev). The levels are laid out in
+`src/designs.ts`.

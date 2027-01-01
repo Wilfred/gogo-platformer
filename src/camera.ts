@@ -1,6 +1,7 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
-import { type Level, SEABED } from "./level";
+import { SEABED } from "./designs";
+import type { Level } from "./level";
 import { dampAngle, type Player } from "./player";
 
 const DISTANCE = 8.5;
@@ -15,7 +16,7 @@ export class FollowCamera {
   private sinceLook = Infinity;
   private target = new THREE.Vector3();
 
-  constructor(private level: Level) {}
+  constructor(public level: Level) {}
 
   reset(position: THREE.Vector3) {
     this.yaw = 0;

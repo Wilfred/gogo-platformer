@@ -177,6 +177,19 @@ button:focus-visible {
   display: none;
 }
 
+#fade {
+  position: fixed;
+  inset: 0;
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.5s;
+}
+
+#fade.show {
+  opacity: 1;
+}
+
 #win {
   position: fixed;
   inset: 0;

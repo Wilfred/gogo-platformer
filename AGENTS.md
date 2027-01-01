@@ -28,7 +28,7 @@ with ideas, and we build them and play them together.
 - Build his idea as he described it, in a small playable version first, then
   change it after he has tried it.
 - Keep designs (places, creatures, colours, sizes) as simple data or small
-  functions in `src/level.ts`, so they are quick to change or swap.
+  functions in `src/designs.ts` and `src/level.ts`, so they are quick to change or swap.
 - Don't remove or redesign his earlier creations unless asked.
 
 ## Workflow
@@ -44,11 +44,13 @@ with ideas, and we build them and play them together.
 ## Code
 
 - `npm run dev` starts a local server. `npm run build` type-checks and builds.
-- `src/level.ts`: islands, statue, gems, scenery and where the baddies live.
+- `src/designs.ts`: what is in each level: islands, gems, baddies, trees, colours
+  and song. Add `#snow` to the address to start in the snow level.
+- `src/level.ts`: builds a level from its design, including the statues.
 - `src/baddies.ts`: how the little monsters look and behave.
 - `src/sound.ts`: music and sound effects, all made with Tone.js.
 - `src/player.ts`: movement, climbing and swimming. Speeds are at the top.
 - `src/character.ts`: the person and their animation.
 - `src/camera.ts`, `src/input.ts`, `src/particles.ts`: camera, controls, effects.
-- `src/main.ts`: game loop, hints, gem counting and winning.
+- `src/main.ts`: game loop, hints, gem counting, winning and changing level.
 - Prefer existing libraries over custom code.

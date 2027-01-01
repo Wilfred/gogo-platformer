@@ -1,5 +1,6 @@
 import * as Tone from "tone";
 
+/** The notes of the bouncy tune, with eight steps in each bar. */
 const BARS = [
   { bass: "C2", chord: ["E4", "G4", "C5"], tune: "E5 . G5 . C6 . G5 ." },
   { bass: "A1", chord: ["E4", "A4", "C5"], tune: "A5 . G5 E5 . . C5 ." },
@@ -11,8 +12,28 @@ const BARS = [
   { bass: "G1", chord: ["D4", "G4", "B4"], tune: "G5 . D5 . G5 . . ." },
 ].map((bar) => ({ ...bar, tune: bar.tune.split(" ") }));
 
-const DRY = { tempo: 116, cutoff: 9000, echo: 0, wobble: 0 };
-const WET = { tempo: 84, cutoff: 750, echo: 0.4, wobble: 0.6 };
+/** Slow chords for the snow, each two bars long. */
+const PADS = [
+  ["C3", "G3", "D4", "E4"],
+  ["A2", "E3", "B3", "C4"],
+  ["F2", "C3", "E4", "A4"],
+  ["G2", "D3", "B3", "E4"],
+];
+/** The icy bells pick from these notes, so they never clash. */
+const BELLS = ["C5", "D5", "E5", "G5", "A5", "C6", "D6", "E6"];
+
+/** How each song sounds in the air and in the water. */
+const SONGS = {
+  bouncy: {
+    dry: { tempo: 116, cutoff: 9000, echo: 0, wobble: 0 },
+    wet: { tempo: 84, cutoff: 750, echo: 0.4, wobble: 0.6 },
+  },
+  snowy: {
+    dry: { tempo: 66, cutoff: 5000, echo: 0.35, wobble: 0 },
+    wet: { tempo: 48, cutoff: 600, echo: 0.5, wobble: 0.6 },
+  },
+};
+type Song = keyof typeof SONGS;
 
 const MUTE_KEY = "gogo-muted";
 
@@ -23,6 +44,7 @@ export class Sound {
   muted = false;
 
   private underwater = false;
+  private song: Song = "bouncy";
   private music: ReturnType<typeof createMusic> | null = null;
   private effects: ReturnType<typeof createEffects> | null = null;
 
@@ -60,6 +82,11 @@ export class Sound {
     this.music?.setUnderwater(underwater);
   }
 
+  setSong(song: Song) {
+    this.song = song;
+    this.music?.setSong(song);
+  }
+
   play(effect: keyof ReturnType<typeof createEffects>) {
     this.effects?.[effect]();
   }
@@ -70,6 +97,7 @@ export class Sound {
     this.effects = createEffects(this.output);
     this.music = createMusic(this.output);
     this.music.setUnderwater(this.underwater);
+    this.music.setSong(this.song);
     this.applyMute();
   }
 
@@ -81,7 +109,7 @@ export class Sound {
 function createMusic(output: Tone.Gain) {
   const wobble = new Tone.Vibrato({ frequency: 2.5, depth: 0.25, wet: 0 }).connect(output);
   const echo = new Tone.FeedbackDelay({ delayTime: 0.33, feedback: 0.4, wet: 0 }).connect(wobble);
-  const filter = new Tone.Filter(DRY.cutoff, "lowpass").connect(echo);
+  const filter = new Tone.Filter(SONGS.bouncy.dry.cutoff, "lowpass").connect(echo);
 
   const lead = new Tone.Synth({
     volume: -17,
@@ -106,7 +134,7 @@ function createMusic(output: Tone.Gain) {
 
   let wet = false;
   const steps = Array.from({ length: BARS.length * 8 }, (_, i) => i);
-  new Tone.Sequence<number>(
+  const bouncy = new Tone.Sequence<number>(
     (time, step) => {
       const bar = BARS[Math.floor(step / 8)];
       const beat = step % 8;
@@ -120,18 +148,64 @@ function createMusic(output: Tone.Gain) {
     },
     steps,
     "8n",
-  ).start(0);
-  Tone.getTransport().bpm.value = DRY.tempo;
-  Tone.getTransport().start("+0.1");
+  );
+
+  // The snow music: soft chords, a little wind, and bells now and then.
+  const hall = new Tone.Reverb({ decay: 6, wet: 0.6 }).connect(filter);
+  const pad = new Tone.PolySynth(Tone.Synth, {
+    volume: -10,
+    oscillator: { type: "triangle" },
+    envelope: { attack: 2, decay: 1, sustain: 0.7, release: 4 },
+  }).connect(hall);
+  const bells = new Tone.PolySynth(Tone.Synth, {
+    volume: -11,
+    oscillator: { type: "sine" },
+    envelope: { attack: 0.005, decay: 1.2, sustain: 0, release: 1.2 },
+  }).connect(hall);
+  const gusts = new Tone.AutoFilter({ frequency: 0.08, baseFrequency: 250, octaves: 2 })
+    .connect(filter)
+    .start();
+  const wind = new Tone.Noise({ type: "pink", volume: -29, fadeIn: 2, fadeOut: 1 }).connect(gusts);
+  const snowy = new Tone.Sequence<number>(
+    (time, step) => {
+      if (step % 16 === 0) pad.triggerAttackRelease(PADS[step / 16], "1m + 2n", time);
+      if (Math.random() < (step % 4 === 0 ? 0.55 : 0.16)) {
+        const note = BELLS[Math.floor(Math.random() * BELLS.length)];
+        bells.triggerAttackRelease(note, "4n", time, 0.4 + Math.random() * 0.6);
+      }
+    },
+    Array.from({ length: PADS.length * 16 }, (_, i) => i),
+    "8n",
+  );
+
+  const transport = Tone.getTransport();
+  let song: Song | null = null;
+  const applyWater = (time: number) => {
+    if (!song) return;
+    const to = SONGS[song][wet ? "wet" : "dry"];
+    filter.frequency.rampTo(to.cutoff, time);
+    echo.wet.rampTo(to.echo, time);
+    wobble.wet.rampTo(to.wobble, time);
+    transport.bpm.rampTo(to.tempo, time);
+  };
 
   return {
     setUnderwater(underwater: boolean) {
       wet = underwater;
-      const to = underwater ? WET : DRY;
-      filter.frequency.rampTo(to.cutoff, 0.4);
-      echo.wet.rampTo(to.echo, 0.4);
-      wobble.wet.rampTo(to.wobble, 0.4);
-      Tone.getTransport().bpm.rampTo(to.tempo, 0.6);
+      applyWater(0.5);
+    },
+    setSong(next: Song) {
+      if (next === song) return;
+      song = next;
+      transport.stop();
+      transport.cancel();
+      for (const part of [bouncy, snowy]) part.stop(0);
+      for (const synth of [chords, pad, bells]) synth.releaseAll();
+      if (song === "snowy") wind.start();
+      else if (wind.state === "started") wind.stop();
+      applyWater(0.1);
+      (song === "snowy" ? snowy : bouncy).start(0);
+      transport.start("+0.1", 0);
     },
   };
 }

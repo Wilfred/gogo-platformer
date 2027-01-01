@@ -1,83 +1,6 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
-
-export const SEABED = -9;
-export const SPAWN = new THREE.Vector3(0, 1.6, 4);
-/** Swimmers are kept inside this circle. */
-export const WORLD = { x: 13, z: -13, radius: 55 };
-
-interface Rock {
-  x: number;
-  z: number;
-  r: number;
-  top: number;
-  sides?: number;
-  /** Floating rocks taper to a point this far below the top. */
-  float?: number;
-}
-
-const HOME: Rock = { x: 0, z: 0, r: 8, top: 1.6, sides: 10 };
-const MESA: Rock = { x: 0, z: -29, r: 7, top: 11, sides: 9 };
-const SKY: Rock = { x: 28, z: -28, r: 4.2, top: 14, float: 7 };
-const SPIRE_ISLAND: Rock = { x: 28, z: 1, r: 8, top: 1.8, sides: 10 };
-const SPIRE: Rock = { x: 28, z: 2, r: 2.8, top: 18, sides: 7 };
-const MONSTER_ISLAND: Rock = { x: -20, z: -17, r: 7.5, top: 1.6, sides: 10 };
-/** Turns the monster statue to face the home island. */
-const MONSTER_TURN = 0.85;
-
-const ROCKS: Rock[] = [
-  HOME,
-  { x: 0, z: -11, r: 1.7, top: 1.8, sides: 7 },
-  { x: 2.6, z: -15.2, r: 1.6, top: 2.6, sides: 6 },
-  { x: 0, z: -19.2, r: 1.6, top: 3.2, sides: 7 },
-  MESA,
-  { x: 11, z: -29, r: 1.8, top: 11.5, float: 3 },
-  { x: 15.8, z: -26.5, r: 1.7, top: 12.4, float: 3 },
-  { x: 20.4, z: -29.4, r: 1.7, top: 13.3, float: 3 },
-  SKY,
-  SPIRE_ISLAND,
-  SPIRE,
-  MONSTER_ISLAND,
-];
-
-/** Underwater arches to swim through, rotated about the vertical axis. */
-const ARCHES = [
-  { x: 27, z: -19, turn: 0.2 },
-  { x: 28.5, z: -13.5, turn: -0.25 },
-  { x: -13, z: -6, turn: 1.1 },
-];
-
-const TREES = [
-  [-4.5, 1.6, -2.5, 1.2],
-  [5, 1.6, -1, 1],
-  [-3.5, 1.6, 4.5, 0.85],
-  [-3.5, 11, -31, 1.1],
-  [3, 11, -32.5, 0.9],
-  [30, 14, -29.5, 0.9],
-  [23, 1.8, -1.5, 1],
-  [33, 1.8, 3.5, 1.2],
-];
-
-export interface BaddieSpot {
-  x: number;
-  y: number;
-  z: number;
-  /** How far it wanders from its spot. */
-  roam: number;
-  color: string;
-  size?: number;
-}
-
-export const BADDIES: BaddieSpot[] = [
-  { x: 0, y: 1.6, z: -2.5, roam: 2.5, color: "#9a7bc8" },
-  { x: 0.5, y: 11, z: -28.5, roam: 2.5, color: "#e07a5f", size: 1.2 },
-  { x: 28, y: 1.8, z: -4, roam: 1.7, color: "#4f9fb5" },
-  // The statue's little ones, at its feet and behind it.
-  { x: -16, y: 1.6, z: -13.5, roam: 0.9, color: "#8d86a3", size: 0.8 },
-  { x: -23.8, y: 1.6, z: -20.3, roam: 1.1, color: "#8d86a3", size: 0.8 },
-  // On the seabed, between the arches.
-  { x: 27.8, y: SEABED, z: -16.2, roam: 1.4, color: "#e3a23c" },
-];
+import { type Design, type Rock, SEABED } from "./designs";
 
 export interface Gem {
   mesh: THREE.Mesh;
@@ -85,6 +8,7 @@ export interface Gem {
 }
 
 export interface Level {
+  design: Design;
   world: RAPIER.World;
   scene: THREE.Group;
   gems: Gem[];
@@ -146,7 +70,7 @@ function ringMesh(
   );
 }
 
-function createRock(rock: Rock) {
+function createRock(rock: Rock, design: Design) {
   const sides = rock.sides ?? 7;
   const outline = Array.from({ length: sides }, (_, i) => {
     const angle = ((i + random(-0.15, 0.15)) / sides) * Math.PI * 2;
@@ -161,7 +85,7 @@ function createRock(rock: Rock) {
 
   const { top } = rock;
   const group = new THREE.Group();
-  const grass = new THREE.Color("#7cc45a");
+  const grass = new THREE.Color(design.turf);
   const turf = ringMesh(
     [ring(top, 1, 0.12), ring(top - 0.35, 1, 0.12, 0.05), ring(top - 0.4, 0.9)],
     () => grass.clone(),
@@ -181,7 +105,7 @@ function createRock(rock: Rock) {
     );
     solid = [...ring(top, 1), ...ring(SEABED - 0.5, 1)];
   }
-  const strata = [new THREE.Color("#c98f62"), new THREE.Color("#b97f56")];
+  const strata = design.strata.map((color) => new THREE.Color(color));
   group.add(ringMesh(body, (row) => strata[row % 2].clone()), turf);
 
   const collider = RAPIER.ColliderDesc.convexHull(
@@ -190,7 +114,7 @@ function createRock(rock: Rock) {
   return { group, collider };
 }
 
-function createTree([x, y, z, size]: number[]) {
+function createTree([x, y, z, size]: number[], colors: string[]) {
   const tree = new THREE.Group();
   const trunk = shadowed(
     new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.24, 1.4, 6), flat("#8a5a3c")),
@@ -201,7 +125,7 @@ function createTree([x, y, z, size]: number[]) {
     const leaves = shadowed(
       new THREE.Mesh(
         new THREE.ConeGeometry(1.25 - i * 0.3, 1.4, 7),
-        flat(["#3f9457", "#4aa661", "#59b76d"][i]),
+        flat(colors[i]),
       ),
     );
     leaves.position.y = 1.7 + i * 0.8;
@@ -287,24 +211,84 @@ function createMonster() {
   return { group, solid, gems };
 }
 
-function createSeabed() {
+/**
+ * A giant snowman with a top hat, facing +z and standing on the origin. Each
+ * ball is a step up to the next.
+ */
+function createSnowman() {
+  const group = new THREE.Group();
+  const white = flat("#eef4fb");
+  const coal = flat("#33384a");
+  const red = flat("#d9483b");
+  const wood = flat("#7a5038");
+  const add = (
+    geometry: THREE.BufferGeometry,
+    material: THREE.Material,
+    x: number,
+    y: number,
+    z: number,
+  ) => {
+    const mesh = shadowed(new THREE.Mesh(geometry, material));
+    mesh.position.set(x, y, z);
+    group.add(mesh);
+    return mesh;
+  };
+  const drum = (r: number, h: number, y: number, material = white) =>
+    add(new THREE.CylinderGeometry(r, r, h, 10).rotateY(Math.PI / 10), material, 0, y + h / 2, 0);
+
+  const solid = [
+    drum(3.5, 3.8, 0),
+    drum(2.5, 3, 3.8),
+    drum(1.6, 2.6, 6.8),
+    drum(1.35, 0.15, 9.4, coal),
+    drum(0.75, 1.5, 9.5, coal),
+  ];
+  drum(0.79, 0.35, 9.6, red);
+  drum(1.72, 0.45, 6.8, red);
+  add(new THREE.BoxGeometry(0.5, 1.7, 0.15), red, 0.9, 6, 2.35).rotation.z = 0.1;
+
+  // Carrot nose, coal eyes and smile, and stick arms.
+  add(new THREE.ConeGeometry(0.24, 1.4, 6).rotateX(Math.PI / 2), flat("#f08a3c"), 0, 8.2, 2.1);
+  for (const side of [-1, 1]) {
+    add(new THREE.BoxGeometry(0.3, 0.36, 0.15), coal, side * 0.55, 8.75, 1.5);
+    const arm = add(new THREE.CylinderGeometry(0.1, 0.16, 3.2, 5), wood, side * 3.7, 6, 0);
+    arm.rotation.z = side * -1;
+    const twig = add(new THREE.CylinderGeometry(0.06, 0.08, 0.9, 4), wood, side * 4.6, 6.9, 0);
+    twig.rotation.z = side * -0.2;
+  }
+  for (let i = -2; i <= 2; i++) {
+    add(new THREE.BoxGeometry(0.18, 0.18, 0.12), coal, i * 0.27, 7.45 + i * i * 0.07, 1.53);
+  }
+
+  // Gems for buttons, and more on the hat and the back.
+  const gems = [
+    [0, 5.3, 2.75],
+    [0, 2.2, 3.7],
+    [0, 12, 0],
+    [0, 5.5, -2.9],
+  ].map(([x, y, z]) => new THREE.Vector3(x, y, z));
+
+  return { group, solid, gems };
+}
+
+function createSeabed({ world, sand }: Design) {
   const geometry = new THREE.PlaneGeometry(260, 260, 44, 44).rotateX(-Math.PI / 2);
   const position = geometry.attributes.position;
   for (let i = 0; i < position.count; i++) {
     position.setY(i, random(-0.35, 0.05));
   }
-  const mesh = new THREE.Mesh(geometry, flat("#e3cf98"));
-  mesh.position.set(WORLD.x, SEABED, WORLD.z);
+  const mesh = new THREE.Mesh(geometry, flat(sand));
+  mesh.position.set(world.x, SEABED, world.z);
   mesh.receiveShadow = true;
   return mesh;
 }
 
-function createWater() {
+function createWater({ world, water }: Design) {
   const geometry = new THREE.PlaneGeometry(420, 420, 90, 90).rotateX(-Math.PI / 2);
   const mesh = new THREE.Mesh(
     geometry,
     new THREE.MeshPhongMaterial({
-      color: "#35a9cf",
+      color: water,
       specular: "#5b8a99",
       shininess: 40,
       flatShading: true,
@@ -314,7 +298,7 @@ function createWater() {
       depthWrite: false,
     }),
   );
-  mesh.position.set(WORLD.x, 0, WORLD.z);
+  mesh.position.set(world.x, 0, world.z);
   const position = geometry.attributes.position;
   return {
     mesh,
@@ -332,7 +316,7 @@ function createWater() {
   };
 }
 
-function createClouds() {
+function createClouds({ world }: Design) {
   const clouds = new THREE.Group();
   const puff = new THREE.IcosahedronGeometry(1, 0);
   const material = flat("#ffffff");
@@ -348,16 +332,16 @@ function createClouds() {
     const angle = (i / 14) * Math.PI * 2;
     const distance = random(50, 90);
     cloud.position.set(
-      WORLD.x + Math.cos(angle) * distance,
+      world.x + Math.cos(angle) * distance,
       random(22, 36),
-      WORLD.z + Math.sin(angle) * distance,
+      world.z + Math.sin(angle) * distance,
     );
     clouds.add(cloud);
   }
   return clouds;
 }
 
-function createFish() {
+function createFish(schools: Design["fish"]) {
   const fish = new THREE.Group();
   const colors = ["#ff8552", "#ffd166", "#ef5d7a"];
   for (let i = 0; i < 12; i++) {
@@ -376,8 +360,7 @@ function createFish() {
     group: fish,
     update(time: number) {
       fish.children.forEach((one, i) => {
-        // Three schools: by the arches, and off the near side of the islands.
-        const [x, z] = [[28, -16], [-13, -6], [14, -12]][i % 3];
+        const [x, z] = schools[i % schools.length];
         const r = 2.5 + (i % 4) * 0.9;
         const angle = time * (0.35 + (i % 4) * 0.05) + i * 1.7;
         one.position.set(
@@ -391,16 +374,16 @@ function createFish() {
   };
 }
 
-function createSeaweed() {
+function createSeaweed({ world }: Design) {
   const group = new THREE.Group();
   const material = flat("#2f9e77");
   for (let i = 0; i < 70; i++) {
     const height = random(1, 3);
     const mesh = new THREE.Mesh(new THREE.ConeGeometry(0.16, height, 4), material);
     mesh.position.set(
-      WORLD.x + random(-34, 34),
+      world.x + random(-34, 34),
       SEABED + height / 2 - 0.3,
-      WORLD.z + random(-30, 30),
+      world.z + random(-30, 30),
     );
     mesh.rotation.set(random(-0.2, 0.2), random(0, 3), random(-0.2, 0.2));
     group.add(mesh);
@@ -408,7 +391,7 @@ function createSeaweed() {
   return group;
 }
 
-function createFlag() {
+function createFlag(rock: Rock) {
   const flag = new THREE.Group();
   const pole = shadowed(
     new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 3.4, 6), flat("#f4efe2")),
@@ -422,24 +405,24 @@ function createFlag() {
   );
   cloth.position.set(0.8, 2.8, 0);
   flag.add(pole, cloth);
-  flag.position.set(SPIRE.x, SPIRE.top, SPIRE.z);
+  flag.position.set(rock.x, rock.top, rock.z);
   return flag;
 }
 
-export function createLevel(): Level {
+export function createLevel(design: Design): Level {
   THREE.MathUtils.seededRandom(7);
   const world = new RAPIER.World({ x: 0, y: 0, z: 0 });
   const scene = new THREE.Group();
   const climbable = new Set<number>();
 
-  for (const rock of ROCKS) {
-    const { group, collider } = createRock(rock);
+  for (const rock of design.rocks) {
+    const { group, collider } = createRock(rock, design);
     scene.add(group);
     climbable.add(world.createCollider(collider).handle);
   }
 
   const stone = flat("#9aa7a0");
-  for (const { x, z, turn } of ARCHES) {
+  for (const { x, z, turn } of design.arches) {
     const arch = new THREE.Group();
     arch.position.set(x, SEABED, z);
     arch.rotation.y = turn;
@@ -461,19 +444,20 @@ export function createLevel(): Level {
     scene.add(arch);
   }
 
-  const monster = createMonster();
-  monster.group.position.set(MONSTER_ISLAND.x, MONSTER_ISLAND.top, MONSTER_ISLAND.z);
-  monster.group.rotation.y = MONSTER_TURN;
-  monster.group.updateMatrixWorld(true);
-  scene.add(monster.group);
-  for (const part of monster.solid) {
+  const { kind, x, y, z, turn } = design.statue;
+  const statue = kind === "monster" ? createMonster() : createSnowman();
+  statue.group.position.set(x, y, z);
+  statue.group.rotation.y = turn;
+  statue.group.updateMatrixWorld(true);
+  scene.add(statue.group);
+  for (const part of statue.solid) {
     const hull = part.geometry.clone().applyMatrix4(part.matrixWorld);
     const points = new Float32Array(hull.attributes.position.array);
     climbable.add(world.createCollider(RAPIER.ColliderDesc.convexHull(points)!).handle);
   }
 
-  for (const tree of TREES) {
-    scene.add(createTree(tree));
+  for (const tree of design.trees) {
+    scene.add(createTree(tree, design.leaves));
     const [x, y, z, size] = tree;
     world.createCollider(
       RAPIER.ColliderDesc.cylinder(size * 1.5, size * 0.25).setTranslation(
@@ -485,7 +469,7 @@ export function createLevel(): Level {
   }
 
   world.createCollider(
-    RAPIER.ColliderDesc.cuboid(130, 1, 130).setTranslation(WORLD.x, SEABED - 1, WORLD.z),
+    RAPIER.ColliderDesc.cuboid(130, 1, 130).setTranslation(design.world.x, SEABED - 1, design.world.z),
   );
   // Queries only see colliders once the world has been stepped.
   world.step();
@@ -497,7 +481,6 @@ export function createLevel(): Level {
     const hit = world.castRay(new RAPIER.Ray(from, out.clone().negate()), rock.r * 2, true);
     return from.addScaledVector(out, 0.7 - (hit?.timeOfImpact ?? 0));
   };
-  const at = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
   const gemGeometry = new THREE.OctahedronGeometry(0.38).scale(0.8, 1.2, 0.8);
   const gemMaterial = new THREE.MeshLambertMaterial({
@@ -506,19 +489,10 @@ export function createLevel(): Level {
     flatShading: true,
   });
   const gems = [
-    at(2, 2.6, -3.5),
-    at(2.6, 3.6, -15.2),
-    offWall(MESA, Math.PI / 2, 7.5),
-    at(-1, 12, -32),
-    at(11, 12.5, -29),
-    at(20.4, 14.3, -29.4),
-    at(28, 15, -27),
-    at(27, SEABED + 1.7, -19),
-    at(28.5, SEABED + 1.7, -13.5),
-    at(-13, SEABED + 1.7, -6),
-    offWall(SPIRE, -Math.PI / 2, 8),
-    offWall(SPIRE, 0, 13),
-    ...monster.gems.map((gem) => monster.group.localToWorld(gem)),
+    ...design.gems.map((gem) =>
+      Array.isArray(gem) ? new THREE.Vector3(...gem) : offWall(gem.wall, gem.angle, gem.y),
+    ),
+    ...statue.gems.map((gem) => statue.group.localToWorld(gem)),
   ].map((position) => {
     const mesh = new THREE.Mesh(gemGeometry, gemMaterial);
     mesh.position.copy(position);
@@ -527,13 +501,14 @@ export function createLevel(): Level {
     return { mesh, taken: false };
   });
 
-  const water = createWater();
-  const fish = createFish();
-  const clouds = createClouds();
-  const flag = createFlag();
-  scene.add(createSeabed(), createSeaweed(), water.mesh, fish.group, clouds, flag);
+  const water = createWater(design);
+  const fish = createFish(design.fish);
+  const clouds = createClouds(design);
+  const flag = createFlag(design.flag);
+  scene.add(createSeabed(design), createSeaweed(design), water.mesh, fish.group, clouds, flag);
 
   return {
+    design,
     world,
     scene,
     gems,

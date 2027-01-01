@@ -1,6 +1,6 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
-import { type Level, SPAWN, WORLD } from "./level";
+import type { Level } from "./level";
 
 export type State = "ground" | "air" | "climb" | "mantle" | "swim";
 
@@ -39,7 +39,7 @@ const UP = new THREE.Vector3(0, 1, 0);
 export class Player {
   state: State = "air";
   /** Position of the feet. */
-  readonly position = SPAWN.clone();
+  readonly position = new THREE.Vector3();
   readonly velocity = new THREE.Vector3();
   /** Direction the body faces, as a rotation about the vertical axis. */
   facing = Math.PI;
@@ -67,7 +67,7 @@ export class Player {
   }
 
   reset() {
-    this.position.copy(SPAWN);
+    this.position.set(...this.level.design.start);
     this.velocity.set(0, 0, 0);
     this.state = "air";
     this.facing = Math.PI;
@@ -186,11 +186,12 @@ export class Player {
     this.turnTowards(move, dt);
     this.slide(dt, false);
 
-    const fromCenter = new THREE.Vector2(position.x - WORLD.x, position.z - WORLD.z);
-    if (fromCenter.length() > WORLD.radius) {
-      fromCenter.setLength(WORLD.radius);
-      position.x = WORLD.x + fromCenter.x;
-      position.z = WORLD.z + fromCenter.y;
+    const { world } = this.level.design;
+    const fromCenter = new THREE.Vector2(position.x - world.x, position.z - world.z);
+    if (fromCenter.length() > world.radius) {
+      fromCenter.setLength(world.radius);
+      position.x = world.x + fromCenter.x;
+      position.z = world.z + fromCenter.y;
     }
 
     // Walls can be climbed straight out of the water.
@@ -212,6 +213,7 @@ export class Player {
   /** Springs up off something squashy. Holding jump goes higher. */
   bounce() {
     this.velocity.y = BOUNCE_SPEED;
+    if (this.state === "swim") return;
     this.state = "air";
     this.sinceGround = Infinity;
   }

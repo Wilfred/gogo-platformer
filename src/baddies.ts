@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { type BaddieSpot, flat, shadowed } from "./level";
+import type { BaddieSpot } from "./designs";
+import { flat, shadowed } from "./level";
 import { dampAngle, type Player } from "./player";
 
 const WALK_SPEED = 1.3;
@@ -7,7 +8,9 @@ const CHASE_SPEED = 2.4;
 const NOTICE = 4.5;
 const WIDTH = 0.6;
 const HEIGHT = 1.35;
-const SQUASH_TIME = 4;
+/** How long a squashed one lies flat, and how long it takes to vanish. */
+const SQUASH_TIME = 0.7;
+const VANISH_TIME = 0.25;
 const PLAYER_RADIUS = 0.35;
 const PLAYER_HEIGHT = 1.6;
 
@@ -49,6 +52,8 @@ function createBody(color: string) {
   return group;
 }
 
+export type Touch = "bump" | "squash" | "vanish";
+
 class Baddie {
   readonly mesh: THREE.Group;
   private readonly home: THREE.Vector3;
@@ -57,7 +62,8 @@ class Baddie {
   private facing = 0;
   private wait = 0;
   private gloat = 0;
-  private squashed = 0;
+  /** Time left before it disappears, once squashed. */
+  private squashed = Infinity;
   private time = Math.random() * 9;
 
   constructor(private spot: BaddieSpot) {
@@ -72,17 +78,24 @@ class Baddie {
     this.mesh.position.copy(this.home);
     this.mesh.scale.setScalar(this.size);
     this.target.copy(this.home);
-    this.squashed = this.gloat = this.wait = 0;
+    this.mesh.visible = true;
+    this.squashed = Infinity;
+    this.gloat = this.wait = 0;
   }
 
   /** Moves, and says whether the player just bumped into it or squashed it. */
-  update(dt: number, player: Player): "bump" | "squash" | null {
+  update(dt: number, player: Player): Touch | null {
+    if (!this.mesh.visible) return null;
     this.time += dt;
     this.squashed -= dt;
+    if (this.squashed <= 0) {
+      this.mesh.visible = false;
+      return "vanish";
+    }
     this.gloat -= dt;
     this.wait -= dt;
     const { position } = this.mesh;
-    const flatNow = this.squashed > 0;
+    const flatNow = this.squashed < Infinity;
 
     let speed = 0;
     if (!flatNow && this.gloat <= 0) {
@@ -116,12 +129,13 @@ class Baddie {
     const tall = flatNow ? 0.22 : 1 + Math.sin(this.time * 3) * 0.03;
     const { scale } = this.mesh;
     scale.y = THREE.MathUtils.damp(scale.y, tall * this.size, flatNow ? 25 : 9, dt);
-    scale.x = scale.z = THREE.MathUtils.damp(scale.x, this.size * (flatNow ? 1.4 : 1), 15, dt);
+    const wide = this.squashed < VANISH_TIME ? 0 : flatNow ? 1.4 : 1;
+    scale.x = scale.z = THREE.MathUtils.damp(scale.x, this.size * wide, 15, dt);
 
     return flatNow || this.gloat > 0 ? null : this.touch(player);
   }
 
-  private touch(player: Player) {
+  private touch(player: Player): Touch | null {
     if (player.state === "climb" || player.state === "mantle") return null;
     const away = player.position.clone().sub(this.mesh.position);
     const height = away.y;
@@ -129,15 +143,16 @@ class Baddie {
     if (away.length() > WIDTH * this.size + PLAYER_RADIUS) return null;
     if (height > HEIGHT * this.size || height < -PLAYER_HEIGHT) return null;
 
-    const falling = player.state === "air" && player.velocity.y < 0;
+    // Diving down onto one counts too.
+    const falling = player.state !== "ground" && player.velocity.y < (player.state === "swim" ? -1 : 0);
     if (falling && height > HEIGHT * this.size * 0.4) {
       this.squashed = SQUASH_TIME;
       player.bounce();
-      return "squash" as const;
+      return "squash";
     }
     this.gloat = 1.3;
     player.knock(away.lengthSq() > 0.001 ? away.normalize() : new THREE.Vector3(0, 0, 1));
-    return "bump" as const;
+    return "bump";
   }
 }
 
@@ -154,10 +169,10 @@ export class Baddies {
     for (const baddie of this.all) baddie.reset();
   }
 
-  update(dt: number, player: Player, onTouch: (kind: "bump" | "squash") => void) {
+  update(dt: number, player: Player, onTouch: (kind: Touch, at: THREE.Vector3) => void) {
     for (const baddie of this.all) {
       const kind = baddie.update(dt, player);
-      if (kind) onTouch(kind);
+      if (kind) onTouch(kind, baddie.mesh.position);
     }
   }
 }

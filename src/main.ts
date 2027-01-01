@@ -4,14 +4,19 @@ import { Baddies } from "./baddies";
 import { FollowCamera } from "./camera";
 import { Character } from "./character";
 import { Input } from "./input";
-import { BADDIES, createLevel } from "./level";
+import { DESIGNS } from "./designs";
+import { createLevel } from "./level";
 import { Particles } from "./particles";
 import { Player, type State } from "./player";
+import { Snowfall } from "./snowfall";
 import { Sound } from "./sound";
 
 const STEP = 1 / 60;
-const SKY = { color: new THREE.Color("#a8e0f2"), near: 60, far: 170 };
-const DEEP = { color: new THREE.Color("#1c7ea3"), near: 2, far: 42 };
+const SKY = { near: 60, far: 170 };
+const DEEP = { near: 2, far: 42 };
+/** How long to celebrate at the flag before the next level, in seconds. */
+const CELEBRATE = 3;
+const FADE = 0.6;
 
 const $ = (id: string) => document.getElementById(id)!;
 
@@ -22,7 +27,7 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.shadowMap.enabled = true;
 
 const scene = new THREE.Scene();
-const fog = new THREE.Fog(SKY.color.clone(), SKY.near, SKY.far);
+const fog = new THREE.Fog("#ffffff", SKY.near, SKY.far);
 scene.fog = fog;
 scene.background = fog.color;
 scene.add(new THREE.HemisphereLight("#e8f8ff", "#a88f6a", 1.9));
@@ -36,20 +41,28 @@ sun.shadow.normalBias = 0.04;
 Object.assign(sun.shadow.camera, { left: -28, right: 28, top: 28, bottom: -28, far: 80 });
 scene.add(sun, sun.target);
 
-const level = createLevel();
-const player = new Player(level);
 const character = new Character();
 const particles = new Particles();
-const follow = new FollowCamera(level);
+const snowfall = new Snowfall();
 const input = new Input(canvas);
-const baddies = new Baddies(BADDIES);
 const sound = new Sound();
-player.onJump = () => sound.play("jump");
-scene.add(level.scene, character.root, particles.mesh, baddies.group);
+scene.add(character.root, particles.mesh, snowfall.points);
+
+let current = Math.max(0, DESIGNS.findIndex(({ name }) => `#${name}` === location.hash));
+let level = createLevel(DESIGNS[current]);
+let player = new Player(level);
+let baddies = new Baddies(level.design.baddies);
+const follow = new FollowCamera(level);
+
+/** The character is drawn between the last two physics steps. */
+const previous = new THREE.Vector3();
+const drawn = new THREE.Vector3();
+let behind = 0;
 
 let clock = 0;
 let collected = 0;
 let won = false;
+let celebrated = 0;
 let messageUntil = 0;
 
 const touch = document.body.classList.contains("touch");
@@ -75,10 +88,37 @@ function say(text: string) {
   messageUntil = clock + 4;
 }
 
+/** Swaps in a level, and starts it from the beginning. */
+function load(index: number) {
+  scene.remove(level.scene, baddies.group);
+  for (const group of [level.scene, baddies.group]) {
+    group.traverse((object) => {
+      if (object instanceof THREE.Mesh) object.geometry.dispose();
+    });
+  }
+  level.world.free();
+  current = index;
+  level = createLevel(DESIGNS[current]);
+  player = new Player(level);
+  baddies = new Baddies(level.design.baddies);
+  history.replaceState(null, "", `#${level.design.name}`);
+  enter();
+}
+
+function enter() {
+  player.onJump = () => sound.play("jump");
+  follow.level = level;
+  snowfall.points.visible = level.design.snowfall;
+  sound.setSong(level.design.song);
+  scene.add(level.scene, baddies.group);
+  restart();
+}
+
 function restart() {
   player.reset();
   baddies.reset();
   follow.reset(player.position);
+  previous.copy(player.position);
   for (const gem of level.gems) {
     gem.taken = false;
     gem.mesh.visible = true;
@@ -86,6 +126,8 @@ function restart() {
   clock = 0;
   collected = 0;
   won = false;
+  celebrated = 0;
+  $("fade").classList.remove("show");
   $("win").hidden = true;
   say(`Find all ${level.gems.length} gems, then climb to the red flag`);
 }
@@ -113,6 +155,24 @@ function checkFlag() {
   }
   won = true;
   sound.play("win");
+  if (current === DESIGNS.length - 1) showWin();
+}
+
+/** Throws confetti, and then moves on to the next level. */
+function celebrate() {
+  const before = celebrated;
+  celebrated += STEP;
+  if (Math.floor(before / 0.35) !== Math.floor(celebrated / 0.35)) {
+    const above = player.position.clone();
+    above.y += 2.2;
+    particles.burst(above, new THREE.Color().setHSL(Math.random(), 0.9, 0.6), 16, 6);
+  }
+  if (current === DESIGNS.length - 1) return;
+  if (celebrated > CELEBRATE - FADE) $("fade").classList.add("show");
+  if (celebrated > CELEBRATE) load(current + 1);
+}
+
+function showWin() {
   const seconds = Math.floor(clock);
   $("win-time").textContent =
     `All ${collected} gems in ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
@@ -139,7 +199,11 @@ function step() {
   if (enteredWater) sound.play("splash");
   sound.setUnderwater(player.state === "swim");
   if (!won) {
-    baddies.update(STEP, player, (kind) => {
+    baddies.update(STEP, player, (kind, at) => {
+      if (kind === "vanish") {
+        particles.burst(at, "#ffffff", 18, 4);
+        return;
+      }
       sound.play(kind);
       const head = player.position.clone();
       head.y += kind === "bump" ? 1.6 : 0.2;
@@ -147,13 +211,10 @@ function step() {
     });
     collectGems();
     checkFlag();
+  } else {
+    celebrate();
   }
 }
-
-/** The character is drawn between the last two physics steps. */
-const previous = player.position.clone();
-const drawn = new THREE.Vector3();
-let behind = 0;
 
 function advance(dt: number) {
   behind += dt;
@@ -166,6 +227,7 @@ function advance(dt: number) {
   character.root.position.copy(drawn);
   character.update(dt, player.state, player.velocity, player.facing);
   particles.update(dt);
+  snowfall.update(dt, drawn);
   follow.update(dt, player, drawn, input.takeLook());
 }
 
@@ -177,8 +239,9 @@ function setText(id: string, text: string) {
 function render(now: number) {
   level.update(now / 1000);
 
-  const look = follow.camera.position.y < 0 ? DEEP : SKY;
-  fog.color.copy(look.color);
+  const under = follow.camera.position.y < 0;
+  const look = under ? DEEP : SKY;
+  fog.color.set(under ? level.design.deep : level.design.sky);
   fog.near = look.near;
   fog.far = look.far;
 
@@ -217,9 +280,9 @@ $("sound").addEventListener("click", () => {
 });
 showSound();
 input.onRestart = restart;
-$("again").addEventListener("click", restart);
+$("again").addEventListener("click", () => load(0));
 resize();
-restart();
+enter();
 
 let last = performance.now();
 renderer.setAnimationLoop((now: number) => {
@@ -230,5 +293,21 @@ renderer.setAnimationLoop((now: number) => {
 });
 
 if (import.meta.env.DEV) {
-  Object.assign(window, { game: { baddies, sound, player, follow, level, renderer, advance, render } });
+  const game = {
+    get baddies() {
+      return baddies;
+    },
+    get player() {
+      return player;
+    },
+    get level() {
+      return level;
+    },
+    sound,
+    follow,
+    renderer,
+    advance,
+    render,
+  };
+  Object.assign(window, { game });
 }

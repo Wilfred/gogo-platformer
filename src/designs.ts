@@ -1,0 +1,216 @@
+/** What is in each level. Change these to change the game. */
+
+export const SEABED = -9;
+
+export interface Rock {
+  x: number;
+  z: number;
+  r: number;
+  top: number;
+  sides?: number;
+  /** Floating rocks taper to a point this far below the top. */
+  float?: number;
+}
+
+export interface BaddieSpot {
+  x: number;
+  y: number;
+  z: number;
+  /** How far it wanders from its spot. */
+  roam: number;
+  color: string;
+  size?: number;
+}
+
+/** A gem at a point, or stuck to the side of a rock, `angle` round from +x. */
+export type GemSpot = [x: number, y: number, z: number] | { wall: Rock; angle: number; y: number };
+
+export interface Design {
+  /** Put this after # in the web address to start here. */
+  name: string;
+  song: "bouncy" | "snowy";
+  start: [x: number, y: number, z: number];
+  /** Swimmers are kept inside this circle. */
+  world: { x: number; z: number; radius: number };
+  sky: string;
+  deep: string;
+  water: string;
+  sand: string;
+  turf: string;
+  strata: [string, string];
+  leaves: [string, string, string];
+  snowfall: boolean;
+  /** The first rock is where the player starts. */
+  rocks: Rock[];
+  /** The rock with the flag on top. */
+  flag: Rock;
+  /** Underwater arches to swim through, rotated about the vertical axis. */
+  arches: { x: number; z: number; turn: number }[];
+  statue: { kind: "monster" | "snowman"; x: number; y: number; z: number; turn: number };
+  trees: [x: number, y: number, z: number, size: number][];
+  /** The middles of the circles that fish swim in. */
+  fish: [x: number, z: number][];
+  gems: GemSpot[];
+  baddies: BaddieSpot[];
+}
+
+const MESA: Rock = { x: 0, z: -29, r: 7, top: 11, sides: 9 };
+const SPIRE: Rock = { x: 28, z: 2, r: 2.8, top: 18, sides: 7 };
+
+const ISLANDS: Design = {
+  name: "islands",
+  song: "bouncy",
+  start: [0, 1.6, 4],
+  world: { x: 13, z: -13, radius: 55 },
+  sky: "#a8e0f2",
+  deep: "#1c7ea3",
+  water: "#35a9cf",
+  sand: "#e3cf98",
+  turf: "#7cc45a",
+  strata: ["#c98f62", "#b97f56"],
+  leaves: ["#3f9457", "#4aa661", "#59b76d"],
+  snowfall: false,
+  rocks: [
+    { x: 0, z: 0, r: 8, top: 1.6, sides: 10 },
+    { x: 0, z: -11, r: 1.7, top: 1.8, sides: 7 },
+    { x: 2.6, z: -15.2, r: 1.6, top: 2.6, sides: 6 },
+    { x: 0, z: -19.2, r: 1.6, top: 3.2, sides: 7 },
+    MESA,
+    { x: 11, z: -29, r: 1.8, top: 11.5, float: 3 },
+    { x: 15.8, z: -26.5, r: 1.7, top: 12.4, float: 3 },
+    { x: 20.4, z: -29.4, r: 1.7, top: 13.3, float: 3 },
+    { x: 28, z: -28, r: 4.2, top: 14, float: 7 },
+    { x: 28, z: 1, r: 8, top: 1.8, sides: 10 },
+    SPIRE,
+    { x: -20, z: -17, r: 7.5, top: 1.6, sides: 10 },
+  ],
+  flag: SPIRE,
+  arches: [
+    { x: 27, z: -19, turn: 0.2 },
+    { x: 28.5, z: -13.5, turn: -0.25 },
+    { x: -13, z: -6, turn: 1.1 },
+  ],
+  // Turned to face the first island.
+  statue: { kind: "monster", x: -20, y: 1.6, z: -17, turn: 0.85 },
+  trees: [
+    [-4.5, 1.6, -2.5, 1.2],
+    [5, 1.6, -1, 1],
+    [-3.5, 1.6, 4.5, 0.85],
+    [-3.5, 11, -31, 1.1],
+    [3, 11, -32.5, 0.9],
+    [30, 14, -29.5, 0.9],
+    [23, 1.8, -1.5, 1],
+    [33, 1.8, 3.5, 1.2],
+  ],
+  fish: [
+    [28, -16],
+    [-13, -6],
+    [14, -12],
+  ],
+  gems: [
+    [2, 2.6, -3.5],
+    [2.6, 3.6, -15.2],
+    { wall: MESA, angle: Math.PI / 2, y: 7.5 },
+    [-1, 12, -32],
+    [11, 12.5, -29],
+    [20.4, 14.3, -29.4],
+    [28, 15, -27],
+    [27, SEABED + 1.7, -19],
+    [28.5, SEABED + 1.7, -13.5],
+    [-13, SEABED + 1.7, -6],
+    { wall: SPIRE, angle: -Math.PI / 2, y: 8 },
+    { wall: SPIRE, angle: 0, y: 13 },
+  ],
+  baddies: [
+    { x: 0, y: 1.6, z: -2.5, roam: 2.5, color: "#9a7bc8" },
+    { x: 0.5, y: 11, z: -28.5, roam: 2.5, color: "#e07a5f", size: 1.2 },
+    { x: 28, y: 1.8, z: -4, roam: 1.7, color: "#4f9fb5" },
+    // The statue's little ones, at its feet and behind it.
+    { x: -16, y: 1.6, z: -13.5, roam: 0.9, color: "#8d86a3", size: 0.8 },
+    { x: -23.8, y: 1.6, z: -20.3, roam: 1.1, color: "#8d86a3", size: 0.8 },
+    // On the seabed, between the arches.
+    { x: 27.8, y: SEABED, z: -16.2, roam: 1.4, color: "#e3a23c" },
+  ],
+};
+
+// A mountain in three giant steps.
+const FOOTHILL: Rock = { x: 22, z: -24, r: 8, top: 5, sides: 10 };
+const SLOPE: Rock = { x: 22, z: -24, r: 5.2, top: 11, sides: 9 };
+const PEAK: Rock = { x: 22, z: -24, r: 2.6, top: 17, sides: 7 };
+
+const SNOW: Design = {
+  name: "snow",
+  song: "snowy",
+  start: [0, 1.6, 4],
+  world: { x: 10, z: -14, radius: 50 },
+  sky: "#c9dcf0",
+  deep: "#23618f",
+  water: "#4f93c4",
+  sand: "#b9cbd8",
+  turf: "#dbe6f2",
+  strata: ["#8fb8d8", "#7ca8cc"],
+  leaves: ["#3d7f78", "#7fb0b0", "#dbe6f2"],
+  snowfall: true,
+  rocks: [
+    { x: 0, z: 0, r: 8, top: 1.6, sides: 10 },
+    // Ice floes to hop along.
+    { x: 0, z: -11, r: 2, top: 0.6, float: 2.4 },
+    { x: -3, z: -16, r: 2, top: 0.8, float: 2.4 },
+    { x: 1, z: -20.3, r: 2, top: 1, float: 2.4 },
+    { x: 10.5, z: -1, r: 1.7, top: 0.8, float: 2.4 },
+    { x: 10.4, z: -29, r: 2, top: 1, float: 2.4 },
+    // The snowman's island.
+    { x: -1, z: -31, r: 7.5, top: 1.8, sides: 10 },
+    FOOTHILL,
+    SLOPE,
+    PEAK,
+    // Floating ice, reached from the mountain.
+    { x: 12.6, z: -24, r: 1.9, top: 11.3, float: 3 },
+    { x: 8.5, z: -20, r: 1.9, top: 12, float: 3 },
+    { x: 3.5, z: -15.5, r: 3.2, top: 12.7, float: 5 },
+    { x: 20, z: -2, r: 7, top: 1.8, sides: 9 },
+  ],
+  flag: PEAK,
+  arches: [
+    { x: 20, z: -12.3, turn: 0.15 },
+    { x: 9, z: -14, turn: -0.5 },
+  ],
+  statue: { kind: "snowman", x: -1, y: 1.8, z: -31, turn: 0 },
+  trees: [
+    [-4.8, 1.6, -2, 1.2],
+    [5, 1.6, 0.5, 1],
+    [-3.5, 1.6, 4.8, 0.85],
+    [-6, 1.8, -34, 1],
+    [23.5, 1.8, 0.5, 1.2],
+    [17, 1.8, 1, 0.9],
+    [2.3, 12.7, -16.5, 0.7],
+  ],
+  fish: [
+    [20, -12],
+    [9, -14],
+    [-9, -12],
+  ],
+  gems: [
+    [-2.5, 2.6, -4.5],
+    [-3, 1.8, -16],
+    [20, 2.8, -5.5],
+    [20, SEABED + 1.7, -12.3],
+    [9, SEABED + 1.7, -14],
+    { wall: FOOTHILL, angle: Math.PI / 2, y: 3 },
+    [22, 6, -30.5],
+    { wall: SLOPE, angle: 0, y: 8 },
+    { wall: PEAK, angle: Math.PI / 2, y: 14 },
+    [8.5, 13, -20],
+    [4.1, 13.7, -15],
+  ],
+  baddies: [
+    { x: 0, y: 1.6, z: -2.5, roam: 2.5, color: "#6fa3d8" },
+    { x: 20, y: 1.8, z: -2.5, roam: 2.3, color: "#9a7bc8", size: 1.2 },
+    { x: -1, y: 1.8, z: -25.8, roam: 1, color: "#e07a5f" },
+    { x: -1, y: 1.8, z: -36.2, roam: 1, color: "#4f9fb5", size: 0.8 },
+    { x: 14.5, y: SEABED, z: -13.5, roam: 2, color: "#e3a23c" },
+  ],
+};
+
+/** Played in this order. */
+export const DESIGNS = [ISLANDS, SNOW];
