@@ -274,7 +274,9 @@ function createSnowman() {
     [0, 5.5, -2.9],
   ].map(([x, y, z]) => new THREE.Vector3(x, y, z));
 
-  return { group, solid, gems, head: null };
+  // Landing on the head or the hat, from a jump, squashes it.
+  const head = new THREE.Box3(new THREE.Vector3(-1.8, 9.2, -1.8), new THREE.Vector3(1.8, 11.8, 1.8));
+  return { group, solid, gems, head };
 }
 
 function createSeabed({ world, sand }: Design) {
@@ -525,7 +527,7 @@ export function createLevel(design: Design): Level {
     climbable,
     addGem,
     bonkStatue(feet) {
-      if (!statue?.head || squashed) return false;
+      if (!statue || squashed) return false;
       const local = statue.group.worldToLocal(feet.clone());
       if (!statue.head.containsPoint(local)) return false;
       squashed = true;

@@ -12,16 +12,16 @@ const BARS = [
   { bass: "G1", chord: ["D4", "G4", "B4"], tune: "G5 . D5 . G5 . . ." },
 ].map((bar) => ({ ...bar, tune: bar.tune.split(" ") }));
 
-/** A sneaky, stompy tune for the big monster. */
+/** A fast, stompy chase tune for the big monster. */
 const STOMPS = [
-  { bass: "A1", chord: ["A3", "C4", "E4"], tune: "A4 . C5 . B4 . A4 ." },
-  { bass: "A1", chord: ["A3", "C4", "E4"], tune: "E4 . . E4 A4 . . ." },
-  { bass: "D2", chord: ["A3", "D4", "F4"], tune: "D5 . F5 . E5 . D5 ." },
-  { bass: "E2", chord: ["G#3", "B3", "E4"], tune: "B4 . . G#4 E4 . . ." },
-  { bass: "A1", chord: ["A3", "C4", "E4"], tune: "A4 . C5 . E5 . C5 ." },
-  { bass: "F1", chord: ["A3", "C4", "F4"], tune: "F5 . E5 . C5 . A4 ." },
-  { bass: "D2", chord: ["A3", "D4", "F4"], tune: "D5 D5 . F5 E5 . D5 ." },
-  { bass: "E2", chord: ["G#3", "B3", "E4"], tune: "E5 . B4 . E5 . . ." },
+  { bass: "A1", chord: ["A3", "C4", "E4"], tune: "A4 A4 C5 A4 D5 A4 C5 B4" },
+  { bass: "A1", chord: ["A3", "C4", "E4"], tune: "A4 A4 E5 . D5 C5 B4 ." },
+  { bass: "F1", chord: ["A3", "C4", "F4"], tune: "F4 A4 C5 A4 F5 . E5 D5" },
+  { bass: "G1", chord: ["G3", "B3", "D4"], tune: "D5 . B4 D5 G5 . F5 ." },
+  { bass: "A1", chord: ["A3", "C4", "E4"], tune: "E5 E5 . E5 D5 C5 D5 E5" },
+  { bass: "C2", chord: ["G3", "C4", "E4"], tune: "G5 . E5 C5 G5 . E5 ." },
+  { bass: "D2", chord: ["A3", "D4", "F4"], tune: "F5 E5 D5 . A5 . F5 D5" },
+  { bass: "E2", chord: ["G#3", "B3", "E4"], tune: "E5 . G#5 . B5 B5 B5 ." },
 ].map((bar) => ({ ...bar, tune: bar.tune.split(" ") }));
 
 /** Slow chords for the snow, each two bars long. */
@@ -41,8 +41,8 @@ const SONGS = {
     wet: { tempo: 84, cutoff: 750, echo: 0.4, wobble: 0.6 },
   },
   stompy: {
-    dry: { tempo: 96, cutoff: 6000, echo: 0, wobble: 0 },
-    wet: { tempo: 72, cutoff: 700, echo: 0.4, wobble: 0.6 },
+    dry: { tempo: 156, cutoff: 9000, echo: 0, wobble: 0 },
+    wet: { tempo: 104, cutoff: 700, echo: 0.4, wobble: 0.6 },
   },
   snowy: {
     dry: { tempo: 66, cutoff: 5000, echo: 0.35, wobble: 0 },
@@ -153,8 +153,23 @@ function createMusic(output: Tone.Gain) {
     envelope: { attack: 0.01, decay: 0.25, sustain: 0.3, release: 0.1 },
   }).connect(filter);
 
+  const kick = new Tone.MembraneSynth({
+    volume: -10,
+    octaves: 5,
+    envelope: { attack: 0.001, decay: 0.25, sustain: 0, release: 0.1 },
+  }).connect(filter);
+  const drum = (volume: number, decay: number, type: "white" | "pink") =>
+    new Tone.NoiseSynth({
+      volume,
+      noise: { type },
+      envelope: { attack: 0.001, decay, sustain: 0 },
+    }).connect(filter);
+  const snare = drum(-17, 0.14, "pink");
+  const hat = drum(-32, 0.04, "white");
+
   let wet = false;
-  const play = (bars: typeof BARS) => new Tone.Sequence<number>(
+  /** Plays a tune. Driving ones add drums and a galloping bass. */
+  const play = (bars: typeof BARS, driving = false) => new Tone.Sequence<number>(
     (time, step) => {
       const bar = bars[Math.floor(step / 8)];
       const beat = step % 8;
@@ -163,7 +178,15 @@ function createMusic(output: Tone.Gain) {
         if (wet) bubbleLead.triggerAttackRelease(Tone.Frequency(note).transpose(-12).toFrequency(), "4n", time);
         else lead.triggerAttackRelease(note, "8n", time);
       }
-      if (beat % 4 === 0) bass.triggerAttackRelease(bar.bass, "8n", time);
+      if (driving) {
+        const octave = Tone.Frequency(bar.bass).transpose(beat % 2 ? 12 : 0).toFrequency();
+        bass.triggerAttackRelease(octave, "16n", time);
+        if (beat % 4 === 0 || beat === 3) kick.triggerAttackRelease("C1", "8n", time);
+        if (beat % 4 === 2) snare.triggerAttackRelease("16n", time);
+        hat.triggerAttackRelease("32n", time);
+      } else if (beat % 4 === 0) {
+        bass.triggerAttackRelease(bar.bass, "8n", time);
+      }
       if (beat % 4 === 2) chords.triggerAttackRelease(bar.chord, "16n", time);
     },
     Array.from({ length: bars.length * 8 }, (_, i) => i),
@@ -198,7 +221,7 @@ function createMusic(output: Tone.Gain) {
     "8n",
   );
 
-  const parts = { bouncy: play(BARS), stompy: play(STOMPS), snowy };
+  const parts = { bouncy: play(BARS), stompy: play(STOMPS, true), snowy };
   const transport = Tone.getTransport();
   let song: Song | null = null;
   const applyWater = (time: number) => {
