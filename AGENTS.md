@@ -1,0 +1,52 @@
+# Gogo Platformer
+
+A low-poly 3D platformer made for, and designed with, a young child. He comes up
+with ideas, and we build them and play them together.
+
+## Design constraints
+
+**Accessible**
+
+- Keep the controls few, simple and forgiving. Everything must work with both
+  keyboard and touch.
+- No dying, game overs, time limits or lost progress. Falling means a splash and
+  a swim back.
+- Every gem and place must be reachable without precise jumps, and there must
+  never be anywhere to get stuck.
+- Keep on-screen text short, in simple words, and don't rely on reading: show
+  what to do with shapes, colour and movement.
+
+**Playful**
+
+- Bright, chunky and low-poly. Monsters can be silly or a bit grumpy, but never
+  gory or really scary.
+- Reward exploring and climbing on things. If it looks climbable, it should be.
+- Prefer something fun to touch or discover over extra rules or menus.
+
+**Easy to iterate on**
+
+- Build his idea as he described it, in a small playable version first, then
+  change it after he has tried it.
+- Keep designs (places, creatures, colours, sizes) as simple data or small
+  functions in `src/level.ts`, so they are quick to change or swap.
+- Don't remove or redesign his earlier creations unless asked.
+
+## Workflow
+
+- Always commit and push to `main` as we work. Each push deploys to
+  <https://wilfred.github.io/gogo-platformer/>, where we look at the latest
+  version. Never force-push.
+- Before pushing, run `npm run build` and play the change in a browser, so the
+  live game is never broken.
+- After pushing, check that the deploy succeeded, and say what to try and where
+  to find it in the game.
+
+## Code
+
+- `npm run dev` starts a local server. `npm run build` type-checks and builds.
+- `src/level.ts`: islands, statue, gems and scenery.
+- `src/player.ts`: movement, climbing and swimming. Speeds are at the top.
+- `src/character.ts`: the person and their animation.
+- `src/camera.ts`, `src/input.ts`, `src/particles.ts`: camera, controls, effects.
+- `src/main.ts`: game loop, hints, gem counting and winning.
+- Prefer existing libraries over custom code.
