@@ -1,7 +1,7 @@
 # Gogo Platformer
 
 A small low-poly 3D platformer. Run, jump, climb and swim around the islands to
-find all 12 gems, then climb the spire to the red flag.
+find all 17 gems, five of them on a giant stone monster, then climb the spire to the red flag.
 
 **[Play it in your browser](https://wilfred.github.io/gogo-platformer/)**
 

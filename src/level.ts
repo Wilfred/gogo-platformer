@@ -21,6 +21,9 @@ const MESA: Rock = { x: 0, z: -29, r: 7, top: 11, sides: 9 };
 const SKY: Rock = { x: 28, z: -28, r: 4.2, top: 14, float: 7 };
 const SPIRE_ISLAND: Rock = { x: 28, z: 1, r: 8, top: 1.8, sides: 10 };
 const SPIRE: Rock = { x: 28, z: 2, r: 2.8, top: 18, sides: 7 };
+const MONSTER_ISLAND: Rock = { x: -20, z: -17, r: 7.5, top: 1.6, sides: 10 };
+/** Turns the monster statue to face the home island. */
+const MONSTER_TURN = 0.85;
 
 const ROCKS: Rock[] = [
   HOME,
@@ -34,6 +37,7 @@ const ROCKS: Rock[] = [
   SKY,
   SPIRE_ISLAND,
   SPIRE,
+  MONSTER_ISLAND,
 ];
 
 /** Underwater arches to swim through, rotated about the vertical axis. */
@@ -186,6 +190,80 @@ function createTree([x, y, z, size]: number[]) {
   tree.position.set(x, y, z);
   tree.scale.setScalar(size);
   return tree;
+}
+
+/**
+ * A horned stone monster, facing +z and standing on the origin. Its `solid`
+ * parts are climbable, and the rest are only for show.
+ */
+function createMonster() {
+  const group = new THREE.Group();
+  const solid: THREE.Mesh[] = [];
+  const stone = flat("#8d86a3");
+  const pale = flat("#aaa3bd");
+  const dark = flat("#4b4560");
+  const ivory = flat("#efe6cf");
+  const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
+  const add = (
+    geometry: THREE.BufferGeometry,
+    material: THREE.Material,
+    x: number,
+    y: number,
+    z: number,
+  ) => {
+    const mesh = shadowed(new THREE.Mesh(geometry, material));
+    mesh.position.set(x, y, z);
+    group.add(mesh);
+    return mesh;
+  };
+
+  // The shoulders are a ledge around the head, 7.5 above the ground.
+  const torso = new THREE.CylinderGeometry(2.9, 2.9, 7.5, 8).rotateY(Math.PI / 8);
+  solid.push(
+    add(torso, stone, 0, 3.75, 0),
+    add(box(3.6, 3.8, 3.2), stone, 0, 9.4, 0),
+    add(box(1.5, 5, 1.9), stone, -3.4, 5, 0),
+    add(box(1.5, 3.5, 1.9), stone, 3.4, 5.75, 0),
+    // The left arm reaches out, with the palm up.
+    add(box(1.5, 1.2, 4), stone, 3.4, 4.6, 2.9),
+    add(box(2.2, 0.5, 2), pale, 3.4, 4.95, 5),
+  );
+  add(box(2.9, 4, 0.16), pale, 0, 3.6, 2.68);
+
+  for (const side of [-1, 1]) {
+    solid.push(add(box(2, 1.2, 3), stone, side * 1.5, 0.6, 2.2));
+    for (const toe of [-0.6, 0, 0.6]) {
+      const claw = add(new THREE.ConeGeometry(0.22, 0.7, 4), ivory, side * 1.5 + toe, 0.3, 3.9);
+      claw.rotation.x = Math.PI / 2;
+    }
+    const horn = add(new THREE.ConeGeometry(0.5, 2.2, 5), ivory, side * 1.35, 12.2, -0.5);
+    horn.rotation.z = side * -0.3;
+    solid.push(horn);
+    add(box(1.1, 1.1, 0.1), dark, side * 0.9, 9.9, 1.6);
+    const brow = add(box(1.5, 0.3, 0.4), pale, side * 0.9, 10.65, 1.65);
+    brow.rotation.z = side * 0.25;
+    for (let i = 0; i < 4; i++) {
+      const spike = add(new THREE.ConeGeometry(0.35, 1, 4), pale, side * 1.3, 1.6 + i * 1.6, -2.9);
+      spike.rotation.x = -Math.PI / 2;
+    }
+  }
+
+  add(box(2.7, 1, 0.1), dark, 0, 8.45, 1.6);
+  for (let i = 0; i < 5; i++) {
+    const tooth = add(new THREE.ConeGeometry(0.2, 0.45, 4), ivory, (i - 2) * 0.52, 8.7, 1.68);
+    tooth.rotation.x = Math.PI;
+  }
+
+  // Gem eyes, and more on the palm, the head and the back.
+  const gems = [
+    [-0.9, 9.9, 1.85],
+    [0.9, 9.9, 1.85],
+    [3.4, 6.1, 5],
+    [0, 12.3, 0],
+    [0, 5, -3.3],
+  ].map(([x, y, z]) => new THREE.Vector3(x, y, z));
+
+  return { group, solid, gems };
 }
 
 function createSeabed() {
@@ -362,6 +440,17 @@ export function createLevel(): Level {
     scene.add(arch);
   }
 
+  const monster = createMonster();
+  monster.group.position.set(MONSTER_ISLAND.x, MONSTER_ISLAND.top, MONSTER_ISLAND.z);
+  monster.group.rotation.y = MONSTER_TURN;
+  monster.group.updateMatrixWorld(true);
+  scene.add(monster.group);
+  for (const part of monster.solid) {
+    const hull = part.geometry.clone().applyMatrix4(part.matrixWorld);
+    const points = new Float32Array(hull.attributes.position.array);
+    climbable.add(world.createCollider(RAPIER.ColliderDesc.convexHull(points)!).handle);
+  }
+
   for (const tree of TREES) {
     scene.add(createTree(tree));
     const [x, y, z, size] = tree;
@@ -408,6 +497,7 @@ export function createLevel(): Level {
     at(-13, SEABED + 1.7, -6),
     offWall(SPIRE, -Math.PI / 2, 8),
     offWall(SPIRE, 0, 13),
+    ...monster.gems.map((gem) => monster.group.localToWorld(gem)),
   ].map((position) => {
     const mesh = new THREE.Mesh(gemGeometry, gemMaterial);
     mesh.position.copy(position);
