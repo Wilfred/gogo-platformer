@@ -45,9 +45,11 @@ with ideas, and we build them and play them together.
 
 - `npm run dev` starts a local server. `npm run build` type-checks and builds.
 - `src/designs.ts`: what is in each level: islands, gems, baddies, trees, colours
-  and song. Add `#snow` to the address to start in the snow level.
+  and song. Add `#snow` or `#monster` to the address to start in that level.
+  Each level also needs a picture button in the pause menu in `index.html`.
 - `src/level.ts`: builds a level from its design, including the statues.
-- `src/baddies.ts`: how the little monsters look and behave.
+- `src/gems.ts`: how gems look, sparkle and drop.
+- `src/baddies.ts`: how the monsters look and behave, including the big one.
 - `src/sound.ts`: music and sound effects, all made with Tone.js.
 - `src/player.ts`: movement, climbing and swimming. Speeds are at the top.
 - `src/character.ts`: the person and their animation.

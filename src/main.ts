@@ -51,7 +51,7 @@ scene.add(character.root, particles.mesh, snowfall.points);
 let current = Math.max(0, DESIGNS.findIndex(({ name }) => `#${name}` === location.hash));
 let level = createLevel(DESIGNS[current]);
 let player = new Player(level);
-let baddies = new Baddies(level.design.baddies);
+let baddies = new Baddies(level);
 const follow = new FollowCamera(level);
 
 /** The character is drawn between the last two physics steps. */
@@ -100,7 +100,7 @@ function load(index: number) {
   current = index;
   level = createLevel(DESIGNS[current]);
   player = new Player(level);
-  baddies = new Baddies(level.design.baddies);
+  baddies = new Baddies(level);
   history.replaceState(null, "", `#${level.design.name}`);
   enter();
 }
@@ -111,24 +111,15 @@ function enter() {
   snowfall.points.visible = level.design.snowfall;
   sound.setSong(level.design.song);
   scene.add(level.scene, baddies.group);
-  restart();
-}
-
-function restart() {
-  player.reset();
-  baddies.reset();
   follow.reset(player.position);
   previous.copy(player.position);
-  for (const gem of level.gems) {
-    gem.taken = false;
-    gem.mesh.visible = true;
-  }
   clock = 0;
   collected = 0;
   won = false;
   celebrated = 0;
   $("fade").classList.remove("show");
   $("win").hidden = true;
+  resume();
   say(`Find all ${level.gems.length} gems, then climb to the red flag`);
 }
 
@@ -136,9 +127,8 @@ function collectGems() {
   const middle = player.position.clone();
   middle.y += 0.8;
   for (const gem of level.gems) {
-    if (gem.taken || gem.mesh.position.distanceTo(middle) > 1.25) continue;
-    gem.taken = true;
-    gem.mesh.visible = false;
+    if (!gem.ready || gem.mesh.position.distanceTo(middle) > 1.25) continue;
+    gem.take();
     collected++;
     particles.burst(gem.mesh.position, "#ffb52e", 14, 5);
     sound.play("gem");
@@ -183,6 +173,7 @@ function showWin() {
 
 function step() {
   const before = player.state;
+  const falling = player.velocity.y;
   const jump = input.takeJump();
   if (!won) clock += STEP;
   player.update(STEP, {
@@ -191,6 +182,13 @@ function step() {
     jumpHeld: input.jumpHeld,
     dive: input.diveHeld && !won,
   });
+  level.step(STEP);
+  // Stepping up onto its head is fine; only a proper jump squashes the statue.
+  if (player.state === "ground" && falling < -3 && level.bonkStatue(player.position)) {
+    player.bounce();
+    sound.play("squash");
+    particles.burst(player.position, "#ffffff", 40, 7);
+  }
   const enteredWater = player.state === "swim" && before === "air";
   const leapt = before === "swim" && player.state === "air";
   if (enteredWater || leapt) {
@@ -202,6 +200,10 @@ function step() {
     baddies.update(STEP, player, (kind, at) => {
       if (kind === "vanish") {
         particles.burst(at, "#ffffff", 18, 4);
+        return;
+      }
+      if (kind === "shrink") {
+        sound.play("bump");
         return;
       }
       sound.play(kind);
@@ -237,7 +239,7 @@ function setText(id: string, text: string) {
 }
 
 function render(now: number) {
-  level.update(now / 1000);
+  level.draw(now / 1000, follow.camera.position.y);
 
   const under = follow.camera.position.y < 0;
   const look = under ? DEEP : SKY;
@@ -262,6 +264,63 @@ function resize() {
   follow.camera.updateProjectionMatrix();
 }
 
+const menu = $("menu") as HTMLDialogElement;
+let pausedAt = 0;
+
+function pause() {
+  if (menu.open) return;
+  pausedAt = performance.now();
+  input.clear();
+  sound.setPaused(true);
+  levelButtons.forEach((button, i) => {
+    button.setAttribute("aria-current", String(i === current));
+  });
+  menu.showModal();
+  levelButtons[current].focus();
+  document.exitPointerLock?.();
+}
+
+function resume() {
+  if (!menu.open) return;
+  menu.close();
+  // Closing gives the focus back to the pause button, which would take the keys.
+  (document.activeElement as HTMLElement | null)?.blur();
+  input.clear();
+  sound.setPaused(false);
+}
+
+function togglePause() {
+  if (!menu.open) pause();
+  // Some browsers report one press of Escape twice: once for letting go of the
+  // mouse, which pauses, and once as a key.
+  else if (performance.now() - pausedAt > 250) resume();
+}
+
+const levelButtons = [...document.querySelectorAll<HTMLButtonElement>("#levels button")];
+levelButtons.forEach((button, i) => {
+  // Choosing the level being played just carries on with it.
+  button.addEventListener("click", () => (i === current ? resume() : load(i)));
+});
+$("resume").addEventListener("click", resume);
+$("restart").addEventListener("click", () => load(current));
+$("pause").addEventListener("click", pause);
+menu.addEventListener("cancel", (e) => {
+  e.preventDefault();
+  togglePause();
+});
+menu.addEventListener("keydown", (e) => {
+  const turn = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
+  if (!turn) return;
+  e.preventDefault();
+  const buttons = [...menu.querySelectorAll("button")];
+  const from = buttons.indexOf(document.activeElement as HTMLButtonElement);
+  buttons[(from + turn + buttons.length) % buttons.length].focus();
+});
+// Escape lets go of a captured mouse without sending a key press.
+document.addEventListener("pointerlockchange", () => {
+  if (!document.pointerLockElement && !won) pause();
+});
+
 function toggleSound() {
   sound.toggleMute();
   showSound();
@@ -279,7 +338,8 @@ $("sound").addEventListener("click", () => {
   $("sound").blur();
 });
 showSound();
-input.onRestart = restart;
+input.onRestart = () => load(current);
+input.onPause = togglePause;
 $("again").addEventListener("click", () => load(0));
 resize();
 enter();
@@ -287,7 +347,7 @@ enter();
 let last = performance.now();
 renderer.setAnimationLoop((now: number) => {
   // Long gaps, such as a hidden tab, are skipped rather than caught up on.
-  advance(THREE.MathUtils.clamp((now - last) / 1000, 0, 0.1));
+  if (!menu.open) advance(THREE.MathUtils.clamp((now - last) / 1000, 0, 0.1));
   last = now;
   render(now);
 });
@@ -305,6 +365,7 @@ if (import.meta.env.DEV) {
     },
     sound,
     follow,
+    load,
     renderer,
     advance,
     render,

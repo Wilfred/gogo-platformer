@@ -19,6 +19,7 @@ const KEYS: Record<string, string> = {
 export class Input {
   onRestart = () => {};
   onMute = () => {};
+  onPause = () => {};
 
   private held = new Set<string>();
   private jumpQueued = false;
@@ -30,6 +31,11 @@ export class Input {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.code === "KeyR" && !e.repeat) this.onRestart();
       if (e.code === "KeyM" && !e.repeat) this.onMute();
+      if (e.code === "Escape") {
+        // Otherwise the browser would close the menu as soon as it opened.
+        e.preventDefault();
+        if (!e.repeat) this.onPause();
+      }
       const action = KEYS[e.code];
       // Leave Space alone when a button has focus, so it can be pressed.
       if (!action || e.target instanceof HTMLButtonElement) return;
@@ -54,6 +60,12 @@ export class Input {
     const y = axis("up", "down") + this.stick.y;
     const scale = 1 / Math.max(1, Math.hypot(x, y));
     return { x: x * scale, y: y * scale };
+  }
+
+  /** Forgets any keys that are down. */
+  clear() {
+    this.held.clear();
+    this.jumpQueued = false;
   }
 
   get jumpHeld() {

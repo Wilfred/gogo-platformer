@@ -1,11 +1,7 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 import { type Design, type Rock, SEABED } from "./designs";
-
-export interface Gem {
-  mesh: THREE.Mesh;
-  taken: boolean;
-}
+import { Gem } from "./gems";
 
 export interface Level {
   design: Design;
@@ -14,7 +10,15 @@ export interface Level {
   gems: Gem[];
   flag: THREE.Group;
   climbable: Set<number>;
-  update(time: number): void;
+  addGem(position: THREE.Vector3): Gem;
+  /**
+   * Squashes the statue if something has just landed on its head, making it
+   * drop its gems. Returns whether it did.
+   */
+  bonkStatue(feet: THREE.Vector3): boolean;
+  /** Moves anything that is falling. */
+  step(dt: number): void;
+  draw(time: number, cameraY: number): void;
 }
 
 const random = (min: number, max: number) =>
@@ -208,7 +212,9 @@ function createMonster() {
     [0, 5, -3.3],
   ].map(([x, y, z]) => new THREE.Vector3(x, y, z));
 
-  return { group, solid, gems };
+  // Landing on top of the head, from a jump, squashes it.
+  const head = new THREE.Box3(new THREE.Vector3(-2, 10.9, -1.8), new THREE.Vector3(2, 12, 1.8));
+  return { group, solid, gems, head };
 }
 
 /**
@@ -268,7 +274,7 @@ function createSnowman() {
     [0, 5.5, -2.9],
   ].map(([x, y, z]) => new THREE.Vector3(x, y, z));
 
-  return { group, solid, gems };
+  return { group, solid, gems, head: null };
 }
 
 function createSeabed({ world, sand }: Design) {
@@ -409,6 +415,14 @@ function createFlag(rock: Rock) {
   return flag;
 }
 
+function createStatue({ kind, x, y, z, turn }: NonNullable<Design["statue"]>) {
+  const statue = kind === "monster" ? createMonster() : createSnowman();
+  statue.group.position.set(x, y, z);
+  statue.group.rotation.y = turn;
+  statue.group.updateMatrixWorld(true);
+  return statue;
+}
+
 export function createLevel(design: Design): Level {
   THREE.MathUtils.seededRandom(7);
   const world = new RAPIER.World({ x: 0, y: 0, z: 0 });
@@ -444,16 +458,17 @@ export function createLevel(design: Design): Level {
     scene.add(arch);
   }
 
-  const { kind, x, y, z, turn } = design.statue;
-  const statue = kind === "monster" ? createMonster() : createSnowman();
-  statue.group.position.set(x, y, z);
-  statue.group.rotation.y = turn;
-  statue.group.updateMatrixWorld(true);
-  scene.add(statue.group);
-  for (const part of statue.solid) {
-    const hull = part.geometry.clone().applyMatrix4(part.matrixWorld);
-    const points = new Float32Array(hull.attributes.position.array);
-    climbable.add(world.createCollider(RAPIER.ColliderDesc.convexHull(points)!).handle);
+  const statue = design.statue && createStatue(design.statue);
+  const statueColliders: RAPIER.Collider[] = [];
+  if (statue) {
+    scene.add(statue.group);
+    for (const part of statue.solid) {
+      const hull = part.geometry.clone().applyMatrix4(part.matrixWorld);
+      const points = new Float32Array(hull.attributes.position.array);
+      const collider = world.createCollider(RAPIER.ColliderDesc.convexHull(points)!);
+      statueColliders.push(collider);
+      climbable.add(collider.handle);
+    }
   }
 
   for (const tree of design.trees) {
@@ -482,24 +497,18 @@ export function createLevel(design: Design): Level {
     return from.addScaledVector(out, 0.7 - (hit?.timeOfImpact ?? 0));
   };
 
-  const gemGeometry = new THREE.OctahedronGeometry(0.38).scale(0.8, 1.2, 0.8);
-  const gemMaterial = new THREE.MeshLambertMaterial({
-    color: "#ffb52e",
-    emissive: "#a85a00",
-    flatShading: true,
-  });
-  const gems = [
-    ...design.gems.map((gem) =>
-      Array.isArray(gem) ? new THREE.Vector3(...gem) : offWall(gem.wall, gem.angle, gem.y),
-    ),
-    ...statue.gems.map((gem) => statue.group.localToWorld(gem)),
-  ].map((position) => {
-    const mesh = new THREE.Mesh(gemGeometry, gemMaterial);
-    mesh.position.copy(position);
-    mesh.castShadow = true;
-    scene.add(mesh);
-    return { mesh, taken: false };
-  });
+  const gems: Gem[] = [];
+  const addGem = (position: THREE.Vector3) => {
+    const gem = new Gem(position);
+    scene.add(gem.mesh);
+    gems.push(gem);
+    return gem;
+  };
+  for (const gem of design.gems) {
+    addGem(Array.isArray(gem) ? new THREE.Vector3(...gem) : offWall(gem.wall, gem.angle, gem.y));
+  }
+  const statueGems = (statue?.gems ?? []).map((gem) => addGem(statue!.group.localToWorld(gem)));
+  let squashed = false;
 
   const water = createWater(design);
   const fish = createFish(design.fish);
@@ -514,12 +523,40 @@ export function createLevel(design: Design): Level {
     gems,
     flag,
     climbable,
-    update(time) {
+    addGem,
+    bonkStatue(feet) {
+      if (!statue?.head || squashed) return false;
+      const local = statue.group.worldToLocal(feet.clone());
+      if (!statue.head.containsPoint(local)) return false;
+      squashed = true;
+      for (const collider of statueColliders) {
+        climbable.delete(collider.handle);
+        world.removeCollider(collider, false);
+      }
+      world.step();
+      // The gems land in a ring on the ground around where it stood.
+      statueGems.forEach((gem, i) => {
+        const angle = (i / statueGems.length) * Math.PI * 2 + 0.3;
+        const to = new THREE.Vector3(Math.cos(angle) * 3.5, 0.9, Math.sin(angle) * 3.5);
+        gem.dropTo(to.add(statue.group.position));
+      });
+      return true;
+    },
+    step(dt) {
+      for (const gem of gems) gem.step(dt);
+      if (statue && squashed && statue.group.visible) {
+        const { scale } = statue.group;
+        scale.y = THREE.MathUtils.damp(scale.y, 0, 6, dt);
+        scale.x = scale.z = THREE.MathUtils.damp(scale.x, 1.25, 6, dt);
+        statue.group.visible = scale.y > 0.03;
+      }
+    },
+    draw(time, cameraY) {
       water.update(time);
       fish.update(time);
       clouds.position.x = Math.sin(time * 0.02) * 12;
       flag.rotation.y = Math.sin(time * 1.5) * 0.25;
-      for (const { mesh } of gems) mesh.rotation.y = time * 2;
+      for (const gem of gems) gem.draw(time, cameraY);
     },
   };
 }

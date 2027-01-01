@@ -218,9 +218,14 @@ export class Player {
     this.sinceGround = Infinity;
   }
 
+  /** Gets moved out of something solid. */
+  push(offset: THREE.Vector3) {
+    this.move(offset);
+  }
+
   /** Gets pushed back with a little hop. */
-  knock(away: THREE.Vector3) {
-    this.velocity.copy(away).multiplyScalar(4.5);
+  knock(away: THREE.Vector3, speed: number) {
+    this.velocity.copy(away).multiplyScalar(speed);
     if (this.state === "swim") return;
     this.velocity.y = 5;
     this.letGo();

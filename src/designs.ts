@@ -20,6 +20,11 @@ export interface BaddieSpot {
   roam: number;
   color: string;
   size?: number;
+  /**
+   * A boss gets smaller each time it is squashed, going through these sizes.
+   * It carries gems, and drops a share of them each time.
+   */
+  boss?: { sizes: number[]; gems: number };
 }
 
 /** A gem at a point, or stuck to the side of a rock, `angle` round from +x. */
@@ -28,7 +33,7 @@ export type GemSpot = [x: number, y: number, z: number] | { wall: Rock; angle: n
 export interface Design {
   /** Put this after # in the web address to start here. */
   name: string;
-  song: "bouncy" | "snowy";
+  song: "bouncy" | "snowy" | "stompy";
   start: [x: number, y: number, z: number];
   /** Swimmers are kept inside this circle. */
   world: { x: number; z: number; radius: number };
@@ -46,7 +51,7 @@ export interface Design {
   flag: Rock;
   /** Underwater arches to swim through, rotated about the vertical axis. */
   arches: { x: number; z: number; turn: number }[];
-  statue: { kind: "monster" | "snowman"; x: number; y: number; z: number; turn: number };
+  statue?: { kind: "monster" | "snowman"; x: number; y: number; z: number; turn: number };
   trees: [x: number, y: number, z: number, size: number][];
   /** The middles of the circles that fish swim in. */
   fish: [x: number, z: number][];
@@ -212,5 +217,58 @@ const SNOW: Design = {
   ],
 };
 
+const LOOKOUT: Rock = { x: 0, z: -44, r: 3, top: 11, sides: 7 };
+
+const BIG_MONSTER: Design = {
+  name: "monster",
+  song: "stompy",
+  start: [0, 1.6, 3],
+  world: { x: 0, z: -24, radius: 42 },
+  sky: "#ffcfae",
+  deep: "#454a91",
+  water: "#6c78c9",
+  sand: "#d9b48f",
+  turf: "#d982ac",
+  strata: ["#8d6db3", "#7d5fa3"],
+  leaves: ["#e0703f", "#ef8f4a", "#f7b25c"],
+  snowfall: false,
+  rocks: [
+    { x: 0, z: 0, r: 6, top: 1.6, sides: 9 },
+    // The monster's big round stage.
+    { x: 0, z: -25, r: 18, top: 1.6, sides: 14 },
+    // Towers to climb, for jumping onto its head.
+    { x: 11, z: -15.5, r: 1.9, top: 9, sides: 7 },
+    { x: -11, z: -15.5, r: 1.9, top: 9, sides: 7 },
+    { x: 12.5, z: -32, r: 1.9, top: 9, sides: 7 },
+    { x: -12.5, z: -32, r: 1.9, top: 9, sides: 7 },
+    LOOKOUT,
+  ],
+  flag: LOOKOUT,
+  arches: [],
+  trees: [
+    [-3.8, 1.6, 1, 1],
+    [4, 1.6, -0.5, 0.85],
+    [16, 1.6, -24, 1],
+    [-16, 1.6, -23, 1.1],
+  ],
+  fish: [
+    [14, -2],
+    [-14, -2],
+    [-26, -25],
+  ],
+  // The monster has all of them!
+  gems: [],
+  baddies: [
+    {
+      x: 0,
+      y: 1.6,
+      z: -25,
+      roam: 9,
+      color: "#6fbf5a",
+      boss: { sizes: [5, 3.4, 2], gems: 9 },
+    },
+  ],
+};
+
 /** Played in this order. */
-export const DESIGNS = [ISLANDS, SNOW];
+export const DESIGNS = [ISLANDS, SNOW, BIG_MONSTER];

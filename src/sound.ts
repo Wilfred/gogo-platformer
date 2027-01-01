@@ -12,6 +12,18 @@ const BARS = [
   { bass: "G1", chord: ["D4", "G4", "B4"], tune: "G5 . D5 . G5 . . ." },
 ].map((bar) => ({ ...bar, tune: bar.tune.split(" ") }));
 
+/** A sneaky, stompy tune for the big monster. */
+const STOMPS = [
+  { bass: "A1", chord: ["A3", "C4", "E4"], tune: "A4 . C5 . B4 . A4 ." },
+  { bass: "A1", chord: ["A3", "C4", "E4"], tune: "E4 . . E4 A4 . . ." },
+  { bass: "D2", chord: ["A3", "D4", "F4"], tune: "D5 . F5 . E5 . D5 ." },
+  { bass: "E2", chord: ["G#3", "B3", "E4"], tune: "B4 . . G#4 E4 . . ." },
+  { bass: "A1", chord: ["A3", "C4", "E4"], tune: "A4 . C5 . E5 . C5 ." },
+  { bass: "F1", chord: ["A3", "C4", "F4"], tune: "F5 . E5 . C5 . A4 ." },
+  { bass: "D2", chord: ["A3", "D4", "F4"], tune: "D5 D5 . F5 E5 . D5 ." },
+  { bass: "E2", chord: ["G#3", "B3", "E4"], tune: "E5 . B4 . E5 . . ." },
+].map((bar) => ({ ...bar, tune: bar.tune.split(" ") }));
+
 /** Slow chords for the snow, each two bars long. */
 const PADS = [
   ["C3", "G3", "D4", "E4"],
@@ -27,6 +39,10 @@ const SONGS = {
   bouncy: {
     dry: { tempo: 116, cutoff: 9000, echo: 0, wobble: 0 },
     wet: { tempo: 84, cutoff: 750, echo: 0.4, wobble: 0.6 },
+  },
+  stompy: {
+    dry: { tempo: 96, cutoff: 6000, echo: 0, wobble: 0 },
+    wet: { tempo: 72, cutoff: 700, echo: 0.4, wobble: 0.6 },
   },
   snowy: {
     dry: { tempo: 66, cutoff: 5000, echo: 0.35, wobble: 0 },
@@ -64,6 +80,11 @@ export class Sound {
     };
     for (const type of gestures) addEventListener(type, wake, true);
     document.addEventListener("visibilitychange", () => this.applyMute());
+  }
+
+  /** Turns everything down while the game is paused. */
+  setPaused(paused: boolean) {
+    this.output?.gain.rampTo(paused ? 0.25 : 0.8, 0.2);
   }
 
   toggleMute() {
@@ -133,10 +154,9 @@ function createMusic(output: Tone.Gain) {
   }).connect(filter);
 
   let wet = false;
-  const steps = Array.from({ length: BARS.length * 8 }, (_, i) => i);
-  const bouncy = new Tone.Sequence<number>(
+  const play = (bars: typeof BARS) => new Tone.Sequence<number>(
     (time, step) => {
-      const bar = BARS[Math.floor(step / 8)];
+      const bar = bars[Math.floor(step / 8)];
       const beat = step % 8;
       const note = bar.tune[beat];
       if (note !== ".") {
@@ -146,7 +166,7 @@ function createMusic(output: Tone.Gain) {
       if (beat % 4 === 0) bass.triggerAttackRelease(bar.bass, "8n", time);
       if (beat % 4 === 2) chords.triggerAttackRelease(bar.chord, "16n", time);
     },
-    steps,
+    Array.from({ length: bars.length * 8 }, (_, i) => i),
     "8n",
   );
 
@@ -178,6 +198,7 @@ function createMusic(output: Tone.Gain) {
     "8n",
   );
 
+  const parts = { bouncy: play(BARS), stompy: play(STOMPS), snowy };
   const transport = Tone.getTransport();
   let song: Song | null = null;
   const applyWater = (time: number) => {
@@ -199,12 +220,12 @@ function createMusic(output: Tone.Gain) {
       song = next;
       transport.stop();
       transport.cancel();
-      for (const part of [bouncy, snowy]) part.stop(0);
+      for (const part of Object.values(parts)) part.stop(0);
       for (const synth of [chords, pad, bells]) synth.releaseAll();
       if (song === "snowy") wind.start();
       else if (wind.state === "started") wind.stop();
       applyWater(0.1);
-      (song === "snowy" ? snowy : bouncy).start(0);
+      parts[song].start(0);
       transport.start("+0.1", 0);
     },
   };
