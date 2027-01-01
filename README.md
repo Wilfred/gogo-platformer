@@ -26,8 +26,12 @@ to <https://wilfred.github.io/gogo-platformer/>.
 | Leap off / let go of a wall | Space / Shift      | Jump / Down           |
 | Dive / rise    | Shift or C / hold Space         | Down / hold Jump      |
 | Restart        | R                               |                       |
+| Sound on / off | M or the speaker button         | Speaker button        |
+
+Watch out for the grumpy little monsters: they bump you away, but jump on their
+heads and they squash flat and bounce you up.
 
 Built with [Three.js](https://threejs.org), [Rapier](https://rapier.rs) for
 collisions, [nipplejs](https://github.com/yoannmoinet/nipplejs) for the touch
-stick and [Vite](https://vite.dev). The level layout is at the top of
+stick, [Tone.js](https://tonejs.github.io) for sound and [Vite](https://vite.dev). The level layout is at the top of
 `src/level.ts`.

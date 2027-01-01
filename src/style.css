@@ -92,13 +92,16 @@ body {
   display: block;
 }
 
+.touch #message {
+  top: 112px;
+}
+
 .touch #hint {
-  top: 0;
-  right: 0;
+  top: 56px;
   bottom: auto;
-  left: auto;
+  left: 0;
   transform: none;
-  max-width: 60%;
+  max-width: 80%;
   font-size: 14px;
 }
 
@@ -148,6 +151,30 @@ button:focus-visible {
   width: 66px;
   height: 66px;
   background: #2b7f9e;
+}
+
+#sound {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  width: 48px;
+  height: 48px;
+  padding: 10px;
+  background: #fffdf5e6;
+  color: #17313f;
+}
+
+#sound svg {
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+#sound[aria-pressed="true"] .off,
+#sound[aria-pressed="false"] .on {
+  display: none;
 }
 
 #win {

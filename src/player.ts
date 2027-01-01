@@ -23,6 +23,7 @@ const RUN_SPEED = 6;
 const CLIMB_SPEED = 3.2;
 const SWIM_SPEED = 4.6;
 const JUMP_SPEED = 10;
+const BOUNCE_SPEED = 11;
 const GRAVITY = 25;
 const MAX_FALL = 22;
 const COYOTE_TIME = 0.1;
@@ -42,6 +43,8 @@ export class Player {
   readonly velocity = new THREE.Vector3();
   /** Direction the body faces, as a rotation about the vertical axis. */
   facing = Math.PI;
+
+  onJump = () => {};
 
   readonly collider: RAPIER.Collider;
   private controller: RAPIER.KinematicCharacterController;
@@ -206,7 +209,23 @@ export class Player {
     if (t === 1) this.state = "ground";
   }
 
+  /** Springs up off something squashy. Holding jump goes higher. */
+  bounce() {
+    this.velocity.y = BOUNCE_SPEED;
+    this.state = "air";
+    this.sinceGround = Infinity;
+  }
+
+  /** Gets pushed back with a little hop. */
+  knock(away: THREE.Vector3) {
+    this.velocity.copy(away).multiplyScalar(4.5);
+    if (this.state === "swim") return;
+    this.velocity.y = 5;
+    this.letGo();
+  }
+
   private jump(speed: number) {
+    this.onJump();
     this.velocity.y = speed;
     this.sinceJump = Infinity;
     this.sinceGround = Infinity;

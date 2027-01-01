@@ -1,11 +1,13 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
+import { Baddies } from "./baddies";
 import { FollowCamera } from "./camera";
 import { Character } from "./character";
 import { Input } from "./input";
-import { createLevel } from "./level";
+import { BADDIES, createLevel } from "./level";
 import { Particles } from "./particles";
 import { Player, type State } from "./player";
+import { Sound } from "./sound";
 
 const STEP = 1 / 60;
 const SKY = { color: new THREE.Color("#a8e0f2"), near: 60, far: 170 };
@@ -40,7 +42,10 @@ const character = new Character();
 const particles = new Particles();
 const follow = new FollowCamera(level);
 const input = new Input(canvas);
-scene.add(level.scene, character.root, particles.mesh);
+const baddies = new Baddies(BADDIES);
+const sound = new Sound();
+player.onJump = () => sound.play("jump");
+scene.add(level.scene, character.root, particles.mesh, baddies.group);
 
 let clock = 0;
 let collected = 0;
@@ -72,6 +77,7 @@ function say(text: string) {
 
 function restart() {
   player.reset();
+  baddies.reset();
   follow.reset(player.position);
   for (const gem of level.gems) {
     gem.taken = false;
@@ -93,6 +99,7 @@ function collectGems() {
     gem.mesh.visible = false;
     collected++;
     particles.burst(gem.mesh.position, "#ffb52e", 14, 5);
+    sound.play("gem");
     if (collected === level.gems.length) say("All gems found! Climb to the red flag");
   }
 }
@@ -105,6 +112,7 @@ function checkFlag() {
     return;
   }
   won = true;
+  sound.play("win");
   const seconds = Math.floor(clock);
   $("win-time").textContent =
     `All ${collected} gems in ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
@@ -128,7 +136,15 @@ function step() {
   if (enteredWater || leapt) {
     particles.burst(player.position.clone().setY(0.1), "#dff6ff", enteredWater ? 24 : 12, 5);
   }
+  if (enteredWater) sound.play("splash");
+  sound.setUnderwater(player.state === "swim");
   if (!won) {
+    baddies.update(STEP, player, (kind) => {
+      sound.play(kind);
+      const head = player.position.clone();
+      head.y += kind === "bump" ? 1.6 : 0.2;
+      particles.burst(head, kind === "bump" ? "#ffe066" : "#ffffff", 10, 3.5);
+    });
     collectGems();
     checkFlag();
   }
@@ -183,7 +199,23 @@ function resize() {
   follow.camera.updateProjectionMatrix();
 }
 
+function toggleSound() {
+  sound.toggleMute();
+  showSound();
+}
+
+function showSound() {
+  $("sound").setAttribute("aria-pressed", String(!sound.muted));
+}
+
 addEventListener("resize", resize);
+input.onMute = toggleSound;
+$("sound").addEventListener("click", () => {
+  toggleSound();
+  // Give the keys back to the game.
+  $("sound").blur();
+});
+showSound();
 input.onRestart = restart;
 $("again").addEventListener("click", restart);
 resize();
@@ -198,5 +230,5 @@ renderer.setAnimationLoop((now: number) => {
 });
 
 if (import.meta.env.DEV) {
-  Object.assign(window, { game: { player, follow, level, renderer, advance, render } });
+  Object.assign(window, { game: { baddies, sound, player, follow, level, renderer, advance, render } });
 }

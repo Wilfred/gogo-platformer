@@ -44,7 +44,9 @@ with ideas, and we build them and play them together.
 ## Code
 
 - `npm run dev` starts a local server. `npm run build` type-checks and builds.
-- `src/level.ts`: islands, statue, gems and scenery.
+- `src/level.ts`: islands, statue, gems, scenery and where the baddies live.
+- `src/baddies.ts`: how the little monsters look and behave.
+- `src/sound.ts`: music and sound effects, all made with Tone.js.
 - `src/player.ts`: movement, climbing and swimming. Speeds are at the top.
 - `src/character.ts`: the person and their animation.
 - `src/camera.ts`, `src/input.ts`, `src/particles.ts`: camera, controls, effects.

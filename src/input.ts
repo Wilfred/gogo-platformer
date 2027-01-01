@@ -18,6 +18,7 @@ const KEYS: Record<string, string> = {
 /** Keyboard, mouse and touch input, merged into one set of game actions. */
 export class Input {
   onRestart = () => {};
+  onMute = () => {};
 
   private held = new Set<string>();
   private jumpQueued = false;
@@ -28,6 +29,7 @@ export class Input {
     addEventListener("keydown", (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.code === "KeyR" && !e.repeat) this.onRestart();
+      if (e.code === "KeyM" && !e.repeat) this.onMute();
       const action = KEYS[e.code];
       // Leave Space alone when a button has focus, so it can be pressed.
       if (!action || e.target instanceof HTMLButtonElement) return;

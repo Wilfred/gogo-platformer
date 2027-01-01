@@ -12,7 +12,8 @@
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",
     "nipplejs": "^1.0.4",
-    "three": "^0.188.0"
+    "three": "^0.188.0",
+    "tone": "^15.1.22"
   },
   "devDependencies": {
     "@types/three": "^0.188.0",

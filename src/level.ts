@@ -58,6 +58,27 @@ const TREES = [
   [33, 1.8, 3.5, 1.2],
 ];
 
+export interface BaddieSpot {
+  x: number;
+  y: number;
+  z: number;
+  /** How far it wanders from its spot. */
+  roam: number;
+  color: string;
+  size?: number;
+}
+
+export const BADDIES: BaddieSpot[] = [
+  { x: 0, y: 1.6, z: -2.5, roam: 2.5, color: "#9a7bc8" },
+  { x: 0.5, y: 11, z: -28.5, roam: 2.5, color: "#e07a5f", size: 1.2 },
+  { x: 28, y: 1.8, z: -4, roam: 1.7, color: "#4f9fb5" },
+  // The statue's little ones, at its feet and behind it.
+  { x: -16, y: 1.6, z: -13.5, roam: 0.9, color: "#8d86a3", size: 0.8 },
+  { x: -23.8, y: 1.6, z: -20.3, roam: 1.1, color: "#8d86a3", size: 0.8 },
+  // On the seabed, between the arches.
+  { x: 27.8, y: SEABED, z: -16.2, roam: 1.4, color: "#e3a23c" },
+];
+
 export interface Gem {
   mesh: THREE.Mesh;
   taken: boolean;
@@ -75,10 +96,10 @@ export interface Level {
 const random = (min: number, max: number) =>
   min + (max - min) * THREE.MathUtils.seededRandom();
 
-const flat = (color: THREE.ColorRepresentation) =>
+export const flat = (color: THREE.ColorRepresentation) =>
   new THREE.MeshLambertMaterial({ color, flatShading: true });
 
-function shadowed<T extends THREE.Mesh>(mesh: T): T {
+export function shadowed<T extends THREE.Mesh>(mesh: T): T {
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   return mesh;
