@@ -29,6 +29,18 @@ export interface BaddieSpot {
   boss?: { sizes: number[]; gems: number };
 }
 
+/** A block with windows and a flat roof, standing on the ground at `y`. */
+export interface Building {
+  x: number;
+  y: number;
+  z: number;
+  w: number;
+  d: number;
+  h: number;
+  color: string;
+  roof: string;
+}
+
 /** A giant toilet, facing +z, with a pool of lava in its bowl. It is safe to swim in. */
 export interface ToiletSpot {
   x: number;
@@ -41,6 +53,11 @@ export interface ToiletSpot {
   swirl: string;
   /** How it looks from inside. */
   deep: string;
+  /**
+   * It climbs onto these in turn, always up their left sides, and then back
+   * down. Each needs a roof big enough for it, and space on its left.
+   */
+  climbs: Building[];
 }
 
 /** A gem at a point, or stuck to the side of a rock, `angle` round from +x. */
@@ -71,6 +88,7 @@ export interface Design {
   arches: { x: number; z: number; turn: number }[];
   statue?: { kind: "monster" | "snowman"; x: number; y: number; z: number; turn: number };
   toilet?: ToiletSpot;
+  buildings?: Building[];
   /** Stacks of giant toilet rolls to climb. */
   rolls?: [x: number, y: number, z: number, count: number][];
   trees: [x: number, y: number, z: number, size: number][];
@@ -291,14 +309,17 @@ const BIG_MONSTER: Design = {
   ],
 };
 
-const TOWEL_TOWER: Rock = { x: 13, z: -34, r: 3, top: 13, sides: 7 };
+const FLATS: Building = { x: 17, y: 1.5, z: -20.5, w: 16, d: 17, h: 7, color: "#f4a261", roof: "#d9774a" };
+const SKYSCRAPER: Building = { x: 34, y: 1.5, z: -20.5, w: 16, d: 17, h: 15, color: "#7f8fe0", roof: "#5b69bd" };
+
+const TOWEL_TOWER: Rock = { x: 13, z: -38.5, r: 3, top: 13, sides: 7 };
 
 const TOILET: Design = {
   name: "toilet",
   song: "plumby",
   start: [0, 1.6, 3],
   lookUp: true,
-  world: { x: 0, z: -24, radius: 42 },
+  world: { x: 12, z: -22, radius: 50 },
   sky: "#c3ecff",
   deep: "#1f7f8c",
   water: "#3fb6bd",
@@ -310,22 +331,40 @@ const TOILET: Design = {
   rocks: [
     { x: 0, z: 0, r: 6, top: 1.6, sides: 9 },
     { x: 0, z: -24, r: 18, top: 1.6, sides: 14 },
+    // The town.
+    { x: 25.5, z: -20.5, r: 22, top: 1.5, sides: 16 },
     TOWEL_TOWER,
   ],
   flag: TOWEL_TOWER,
   arches: [],
-  toilet: { x: 0, y: 1.6, z: -22, color: "#f7fafc", seat: "#f08cb4", lava: "#e8330c", swirl: "#ff9a1f", deep: "#a82408" },
+  toilet: {
+    x: 0,
+    y: 1.6,
+    z: -22,
+    color: "#f7fafc",
+    seat: "#f08cb4",
+    lava: "#e8330c",
+    swirl: "#ff9a1f",
+    deep: "#a82408",
+    climbs: [FLATS, SKYSCRAPER],
+  },
+  buildings: [
+    FLATS,
+    SKYSCRAPER,
+    { x: 27, y: 1.5, z: -36, w: 6, d: 4, h: 9, color: "#f2cc5c", roof: "#d1a23a" },
+    { x: 31, y: 1.5, z: -7, w: 6, d: 5, h: 4, color: "#ef7d8e", roof: "#c95569" },
+  ],
   rolls: [
     // Giant steps up to the seat.
     [-10.5, 1.6, -12.5, 1],
     [-13, 1.6, -17, 2],
     [-10.1, 1.6, -21, 3],
-    [11.5, 1.6, -14, 1],
+    [12, 1.5, -7, 1],
   ],
   trees: [
     [-3.8, 1.6, 1, 1],
     [4, 1.6, -0.5, 0.85],
-    [14.5, 1.6, -24, 1.1],
+    [24, 1.5, -6, 1.1],
     [-12, 1.6, -31, 1],
   ],
   fish: [
@@ -348,7 +387,7 @@ const TOILET: Design = {
   baddies: [
     { x: 6, y: 1.6, z: -11, roam: 1.6, color: "#a9764a" },
     { x: -5.5, y: 1.6, z: -10.5, roam: 1.5, color: "#8a5f3c", size: 0.8 },
-    { x: 11.5, y: 1.6, z: -20, roam: 1.5, color: "#a9764a", size: 1.2 },
+    { x: 19, y: 1.5, z: -7.5, roam: 1.5, color: "#a9764a", size: 1.2 },
   ],
 };
 

@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import type { BaddieSpot } from "./designs";
 import type { Gem } from "./gems";
-import { flat, type Level, shadowed } from "./level";
+import type { Level } from "./level";
+import { Monster } from "./monster";
 import { dampAngle, type Player } from "./player";
 
 const WALK_SPEED = 1.3;
@@ -14,44 +15,6 @@ const SQUASH_TIME = 0.7;
 const VANISH_TIME = 0.25;
 const PLAYER_RADIUS = 0.35;
 const PLAYER_HEIGHT = 1.6;
-
-/** A small, grumpy relative of the statue, facing +z. */
-function createBody(color: string) {
-  const group = new THREE.Group();
-  const skin = flat(color);
-  const pale = flat(new THREE.Color(color).offsetHSL(0, -0.05, 0.13));
-  const dark = flat("#3a3450");
-  const ivory = flat("#fff4dc");
-  const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
-  const add = (
-    geometry: THREE.BufferGeometry,
-    material: THREE.Material,
-    x: number,
-    y: number,
-    z: number,
-  ) => {
-    const mesh = shadowed(new THREE.Mesh(geometry, material));
-    mesh.position.set(x, y, z);
-    group.add(mesh);
-    return mesh;
-  };
-
-  add(new THREE.CylinderGeometry(0.42, 0.55, 0.6, 8).rotateY(Math.PI / 8), skin, 0, 0.45, 0);
-  add(box(0.5, 0.35, 0.1), pale, 0, 0.42, 0.45);
-  add(box(0.95, 0.65, 0.75), skin, 0, 1, 0);
-  add(box(0.62, 0.16, 0.04), dark, 0, 0.8, 0.38);
-  for (const side of [-1, 1]) {
-    add(box(0.34, 0.2, 0.5), pale, side * 0.26, 0.1, 0.12);
-    add(box(0.16, 0.42, 0.22), skin, side * 0.56, 0.5, 0.05).rotation.z = side * 0.3;
-    add(new THREE.ConeGeometry(0.13, 0.42, 5), ivory, side * 0.34, 1.48, 0).rotation.z = side * -0.3;
-    add(box(0.26, 0.26, 0.06), ivory, side * 0.23, 1.07, 0.38);
-    add(box(0.11, 0.13, 0.04), dark, side * 0.19, 1.04, 0.42);
-    add(box(0.36, 0.09, 0.14), pale, side * 0.23, 1.24, 0.4).rotation.z = side * 0.3;
-    // Two teeth, pointing up.
-    add(new THREE.ConeGeometry(0.07, 0.16, 4), ivory, side * 0.18, 0.8, 0.41);
-  }
-  return group;
-}
 
 export type Touch = "bump" | "squash" | "shrink" | "vanish";
 
@@ -70,6 +33,7 @@ const CARRY = [
 
 class Baddie {
   readonly mesh: THREE.Group;
+  private readonly monster: Monster;
   private readonly home: THREE.Vector3;
   private readonly target: THREE.Vector3;
   private readonly sizes: number[];
@@ -88,7 +52,8 @@ class Baddie {
   ) {
     this.sizes = [...(spot.boss?.sizes ?? [spot.size ?? 1])];
     this.size = this.sizes.shift()!;
-    this.mesh = createBody(spot.color);
+    this.monster = new Monster(spot.color);
+    this.mesh = this.monster.group;
     this.home = new THREE.Vector3(spot.x, spot.y, spot.z);
     this.target = this.home.clone();
     this.mesh.position.copy(this.home);
@@ -105,8 +70,11 @@ class Baddie {
     if (!this.load.length) return;
     this.mesh.updateMatrixWorld();
     this.load.forEach((gem, i) => {
-      gem.mesh.position.copy(CARRY[i % CARRY.length]);
-      this.mesh.localToWorld(gem.mesh.position);
+      const { head, body } = this.monster;
+      const at = gem.mesh.position.copy(CARRY[i % CARRY.length]);
+      // The ones on its head move with its head.
+      if (at.y > 1.2) head.localToWorld(at.sub(head.position));
+      else body.localToWorld(at);
     });
   }
 
@@ -145,11 +113,13 @@ class Baddie {
     const flatNow = this.squashed < Infinity;
 
     let speed = 0;
+    let chasing = false;
     if (!flatNow && this.gloat <= 0) {
       const near =
         Math.hypot(player.position.x - position.x, player.position.z - position.z) <
           NOTICE * (this.spot.boss ? 4 : 1) &&
         Math.abs(player.position.y - position.y) < 2 * (this.spot.boss ? 5 : 1);
+      chasing = near;
       if (near) {
         this.target.copy(player.position).sub(this.home).setY(0);
         this.target.clampLength(0, this.spot.roam).add(this.home);
@@ -166,7 +136,8 @@ class Baddie {
         const angle = Math.random() * Math.PI * 2;
         const r = Math.sqrt(Math.random()) * this.spot.roam;
         this.target.set(Math.cos(angle) * r, 0, Math.sin(angle) * r).add(this.home);
-        this.wait = 0.5 + Math.random();
+        this.wait = 1.2 + Math.random() * 2.2;
+        this.monster.fidget();
       }
     }
 
@@ -179,6 +150,16 @@ class Baddie {
     scale.y = THREE.MathUtils.damp(scale.y, tall * this.size, flatNow ? 25 : 9, dt);
     const wide = this.squashed < VANISH_TIME && !this.sizes.length ? 0 : flatNow ? 1.4 : 1;
     scale.x = scale.z = THREE.MathUtils.damp(scale.x, this.size * wide, 15, dt);
+    const mood = flatNow
+      ? "squashed"
+      : this.gloat > 0
+        ? "gloat"
+        : speed
+          ? chasing
+            ? "chase"
+            : "walk"
+          : "idle";
+    this.monster.update(dt, mood, speed / Math.sqrt(this.size));
     this.carry();
 
     return flatNow ? null : this.touch(player);

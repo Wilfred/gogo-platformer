@@ -224,6 +224,18 @@ export class Player {
     this.move(offset);
   }
 
+  /** Gets taken along by something that is moving. */
+  carry(offset: THREE.Vector3) {
+    this.position.add(offset);
+    this.mantle.from.add(offset);
+    this.mantle.to.add(offset);
+  }
+
+  /** What is being climbed, if anything. */
+  get holding() {
+    return this.state === "climb" || this.state === "mantle" ? this.rock : null;
+  }
+
   /** Gets pushed back with a little hop. */
   knock(away: THREE.Vector3, speed: number) {
     this.velocity.copy(away).multiplyScalar(speed);

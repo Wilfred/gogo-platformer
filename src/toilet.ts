@@ -1,6 +1,7 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 import type { ToiletSpot } from "./designs";
+import type { Gem } from "./gems";
 import { flat, shadowed } from "./level";
 import type { Player } from "./player";
 
@@ -30,7 +31,22 @@ const WHIRL_SPEED = 2.2;
 /** How far a flush lowers the water. */
 const FLUSH_DROP = 1.2;
 
-export type Rumble = "gurgle" | "flush";
+/** How long it sits still between climbs. */
+const REST_TIME = 9;
+const WALK_SPEED = 2;
+const CLIMB_SPEED = 2.4;
+const LEAP_TIME = 1.7;
+const LEAP_HEIGHT = 3;
+/** How far its middle stays from a wall it is climbing. */
+const REACH = 8.2;
+
+type Rumble = "gurgle" | "flush";
+export type Noise = Rumble | "boing" | "thud";
+
+interface Leg {
+  how: "walk" | "climb" | "leap";
+  to: THREE.Vector3;
+}
 
 interface Part {
   collider: RAPIER.ColliderDesc;
@@ -48,10 +64,29 @@ function glossy(color: string, glow: string) {
   return material;
 }
 
-/** A giant, grumpy toilet with lava in its bowl, and a ladder to get out. */
+/**
+ * A giant, grumpy toilet with lava in its bowl, and a ladder to get out. It
+ * climbs up buildings, and takes along anyone who is in it or on it.
+ */
 export class Toilet {
   readonly group = new THREE.Group();
-  readonly parts: Part[] = [];
+
+  private readonly parts: Part[] = [];
+  private readonly handles = new Set<number>();
+  private body!: RAPIER.RigidBody;
+  private world!: RAPIER.World;
+  private gems: Gem[] = [];
+  /** Where it really is. The group is drawn between the last two places. */
+  private readonly at = new THREE.Vector3();
+  private readonly before = new THREE.Vector3();
+  /** The whole journey, in groups of legs with a rest after each group. */
+  private readonly journey: Leg[][];
+  private trip = 0;
+  private legs: Leg[] = [];
+  private from = new THREE.Vector3();
+  private progress = 0;
+  private rest = REST_TIME;
+  private readonly arms: { joint: THREE.Group; elbow: THREE.Group }[] = [];
 
   private readonly water: THREE.Mesh;
   private readonly button: THREE.Mesh;
@@ -59,7 +94,7 @@ export class Toilet {
   private readonly brows: THREE.Mesh[] = [];
   private rumble: Rumble | null = null;
   /** A rumble that hasn't been heard yet. */
-  private started: Rumble | null = null;
+  private started: Noise | null = null;
   private left = 0;
   private quiet = 4;
   private pressed = false;
@@ -68,7 +103,10 @@ export class Toilet {
   private level = WATER;
 
   constructor(private spot: ToiletSpot) {
-    this.group.position.set(spot.x, spot.y, spot.z);
+    this.at.set(spot.x, spot.y, spot.z);
+    this.before.copy(this.at);
+    this.group.position.copy(this.at);
+    this.journey = this.plan();
     const china = glossy(spot.color, "#3c464c");
     const seat = glossy(spot.seat, "#30141f");
     const inside = glossy("#8f3a2c", "#3a0c04");
@@ -81,6 +119,7 @@ export class Toilet {
       );
     spin(
       [
+        [0, 0],
         [5.2, 0],
         [5.2, 0.5],
         [4.5, FLOOR],
@@ -153,7 +192,50 @@ export class Toilet {
     this.addFace(seat);
     this.addLadder(2.8, 3.4, -INNER * FLAT + 0.2, 1);
     this.addLadder(3, 0, OUTER * FLAT + 0.25, 0);
+    this.addArms();
     this.water = this.addWater();
+  }
+
+  /** Up onto each building in turn, and then back the same way. */
+  private plan() {
+    const stops = [this.at.clone()];
+    const up = this.spot.climbs.map(({ x, y, h, w }): Leg[] => {
+      const from = stops[stops.length - 1];
+      const roof = new THREE.Vector3(x, y + h, this.at.z);
+      const foot = new THREE.Vector3(x - w / 2 - REACH, from.y, this.at.z);
+      stops.push(roof);
+      return [
+        { how: "walk", to: foot },
+        { how: "climb", to: foot.clone().setY(roof.y) },
+        { how: "leap", to: roof },
+      ];
+    });
+    const down = up.map(([foot, top], i): Leg[] => [
+      { how: "leap", to: top.to },
+      { how: "climb", to: foot.to },
+      { how: "walk", to: stops[i] },
+    ]);
+    return [...up, ...down.reverse()];
+  }
+
+  /** Makes it solid. */
+  build(world: RAPIER.World, climbable: Set<number>, opaque: Set<number>) {
+    this.world = world;
+    // Fixed, and put in each new place, as the player can't walk freely on a
+    // kinematic body.
+    this.body = world.createRigidBody(
+      RAPIER.RigidBodyDesc.fixed().setTranslation(this.at.x, this.at.y, this.at.z),
+    );
+    for (const part of this.parts) {
+      const { handle } = world.createCollider(part.collider, this.body);
+      this.handles.add(handle);
+      (part.climbable ? climbable : opaque).add(handle);
+    }
+  }
+
+  /** Takes charge of any gems in the bowl. */
+  load(gems: Gem[]) {
+    this.gems = gems.filter((gem) => this.surfaceAt(gem.mesh.position) !== null);
   }
 
   private add(geometry: THREE.BufferGeometry, material: THREE.Material, x = 0, y = 0, z = 0) {
@@ -164,9 +246,7 @@ export class Toilet {
   }
 
   private solid(collider: RAPIER.ColliderDesc, climbable: boolean) {
-    const { x, y, z } = collider.translation;
-    const { x: ox, y: oy, z: oz } = this.group.position;
-    this.parts.push({ collider: collider.setTranslation(x + ox, y + oy, z + oz), climbable });
+    this.parts.push({ collider, climbable });
   }
 
   /** The open lid has the eyes on it, so that the bowl is the mouth. */
@@ -183,6 +263,40 @@ export class Toilet {
       this.pupils.push(this.add(pupil, flat("#2c2a44"), side * 1.75, EYES, TANK.front + 0.32));
       const brow = new THREE.BoxGeometry(2.7, 0.5, 0.5);
       this.brows.push(this.add(brow, flat("#4b4560"), side * 1.75, EYES + 1.3, TANK.front + 0.3));
+    }
+  }
+
+  /** Long arms, with rubber gloves on. */
+  private addArms() {
+    const sleeve = glossy(this.spot.color, "#3c464c");
+    const glove = flat("#ffcf3f");
+    const part = (geometry: THREE.BufferGeometry, material: THREE.Material, y: number) => {
+      const mesh = shadowed(new THREE.Mesh(geometry, material));
+      mesh.position.y = y;
+      return mesh;
+    };
+    for (const side of [-1, 1]) {
+      const joint = new THREE.Group();
+      joint.position.set(side * (OUTER + 0.2), 6, 0.5);
+      const elbow = new THREE.Group();
+      elbow.position.y = -2.6;
+      joint.add(part(new THREE.CylinderGeometry(0.5, 0.45, 2.8, 7), sleeve, -1.3), elbow);
+      elbow.add(
+        part(new THREE.CylinderGeometry(0.45, 0.4, 2, 7), sleeve, -0.9),
+        part(new THREE.CylinderGeometry(0.6, 0.7, 0.7, 7), glove, -1.9),
+        part(new THREE.IcosahedronGeometry(0.85, 1), glove, -2.7),
+      );
+      for (const finger of [-0.5, 0, 0.5]) {
+        const mesh = part(new THREE.CylinderGeometry(0.2, 0.24, 1, 5), glove, -3.5);
+        mesh.position.z = finger;
+        elbow.add(mesh);
+      }
+      const thumb = part(new THREE.CylinderGeometry(0.2, 0.24, 0.9, 5), glove, -2.8);
+      thumb.position.set(-side * 0.4, -2.8, 0.85);
+      thumb.rotation.x = -0.9;
+      elbow.add(thumb);
+      this.group.add(joint);
+      this.arms.push({ joint, elbow });
     }
   }
 
@@ -241,7 +355,7 @@ export class Toilet {
 
   /** The height of the water here, or null outside the bowl. */
   surfaceAt({ x, y, z }: THREE.Vector3) {
-    const { position } = this.group;
+    const position = this.at;
     const inside =
       Math.hypot(x - position.x, z - position.z) < INNER &&
       y > position.y + FLOOR - 0.5 &&
@@ -260,9 +374,7 @@ export class Toilet {
     if (!this.rumble || Math.random() > (this.rumble === "flush" ? 0.35 : 0.16)) return null;
     const angle = Math.random() * Math.PI * 2;
     const r = Math.sqrt(Math.random()) * (INNER - 1);
-    return new THREE.Vector3(Math.cos(angle) * r, this.level, Math.sin(angle) * r).add(
-      this.group.position,
-    );
+    return new THREE.Vector3(Math.cos(angle) * r, this.level, Math.sin(angle) * r).add(this.at);
   }
 
   private start(rumble: Rumble) {
@@ -271,10 +383,122 @@ export class Toilet {
     this.started = rumble;
   }
 
-  /** Returns the noise to make, if it has just started rumbling. */
-  step(dt: number, player: Player): Rumble | null {
+  /** Whether the player is in it, on it or holding onto it. */
+  private carries(player: Player) {
+    if (player.holding) return this.handles.has(player.holding.handle);
+    if (this.surfaceAt(player.position) !== null) return true;
+    const { x, y, z } = player.position.clone().sub(this.at);
+    const above = Math.hypot(x, z) < OUTER + 0.3 || (Math.abs(x) < 4.9 && z < 0 && z > -11.3);
+    return above && y > 3 && y < TANK.top + 4;
+  }
+
+  /** Whether the player would be squashed by it, if it was at this place. */
+  private blocked(at: THREE.Vector3, player: Player) {
+    const { x, y, z } = player.position.clone().sub(at);
+    return Math.abs(x) < 8.3 && z > -12 && z < 8.5 && y > -3 && y < TANK.top + 0.5;
+  }
+
+  /** Carries on with its journey, unless someone is in the way. */
+  private travel(dt: number, player: Player) {
+    this.before.copy(this.at);
+    const riding = this.carries(player);
+    if (!this.legs.length) {
+      const waiting = this.rest;
+      this.rest -= dt;
+      // A warning that it is about to set off.
+      if (waiting > 1.5 && this.rest <= 1.5 && !this.rumble) this.start("gurgle");
+      if (this.rest > 0 || (!riding && this.blocked(this.at, player))) return;
+      this.legs = [...this.journey[this.trip]];
+      this.trip = (this.trip + 1) % this.journey.length;
+      this.from.copy(this.at);
+      this.progress = 0;
+    }
+
+    const { how, to } = this.legs[0];
+    if (!riding) {
+      if (this.blocked(this.at, player)) return;
+      // Looks before it leaps.
+      if (how === "leap" && !this.progress && this.blocked(to, player)) return;
+    }
+    if (how === "leap" && !this.progress) this.started = "boing";
+
+    const length = this.from.distanceTo(to);
+    const time = how === "leap" ? LEAP_TIME : length / (how === "walk" ? WALK_SPEED : CLIMB_SPEED);
+    this.progress = Math.min(this.progress + dt / Math.max(time, dt), 1);
+    let along = this.progress;
+    // It heaves itself up, one hand at a time.
+    if (how === "climb") along -= Math.sin(this.grip(length)) / (this.grips(length) * Math.PI * 2);
+    this.at.lerpVectors(this.from, to, along);
+    if (how === "leap") this.at.y += Math.sin(this.progress * Math.PI) * LEAP_HEIGHT;
+    if (this.progress === 1) {
+      this.at.copy(to);
+      this.from.copy(to);
+      this.legs.shift();
+      this.progress = 0;
+      if (how === "leap") this.started = "thud";
+      if (!this.legs.length) this.rest = REST_TIME;
+    }
+
+    const moved = this.at.clone().sub(this.before);
+    this.body.setTranslation(this.at, true);
+    // Queries only see where it has gone once the world has been stepped.
+    this.world.step();
+    for (const gem of this.gems) gem.mesh.position.add(moved);
+    if (riding) player.carry(moved);
+  }
+
+  private grips(length: number) {
+    return Math.max(1, Math.round(length / 2.2));
+  }
+
+  private grip(length: number) {
+    return this.progress * this.grips(length) * Math.PI * 2;
+  }
+
+  /** Each arm swings `out` from its side, and bends forwards at the elbow. */
+  private moveArms(dt: number) {
+    const t = this.time;
+    const how = this.legs[0]?.how;
+    let out = [0.3, 0.3];
+    let swing = [0, 0];
+    let bend = [-0.5, -0.5];
+    if (how === "climb") {
+      const pull = Math.sin(this.grip(this.from.distanceTo(this.legs[0].to)) / 2) * 0.6;
+      out = [2.3 - pull, 2.5 + pull];
+      bend = [-0.3, -0.2];
+    } else if (how === "leap") {
+      out = [2.5 + Math.sin(t * 14) * 0.3, 2.5 - Math.sin(t * 14) * 0.3];
+      bend = [-0.1, -0.1];
+    } else if (how === "walk") {
+      swing = [Math.sin(t * 6) * 0.7, -Math.sin(t * 6) * 0.7];
+    } else if (this.rumble) {
+      // Clutches its tummy.
+      swing = [-0.7, -0.7];
+      bend = [-1.2 + Math.sin(t * 20) * 0.1, -1.2 - Math.sin(t * 20) * 0.1];
+    } else if (t % 7 < 2.5) {
+      // Waves, or shakes its fist.
+      out = [0.3, 2.6 + Math.sin(t * 8) * 0.3];
+      bend = [-0.5, this.happy ? 0 : -0.9 + Math.sin(t * 16) * 0.4];
+    }
+    this.arms.forEach(({ joint, elbow }, i) => {
+      const side = i ? 1 : -1;
+      joint.rotation.z = THREE.MathUtils.damp(joint.rotation.z, side * out[i], 8, dt);
+      joint.rotation.x = THREE.MathUtils.damp(joint.rotation.x, swing[i], 8, dt);
+      elbow.rotation.x = THREE.MathUtils.damp(elbow.rotation.x, bend[i], 8, dt);
+    });
+  }
+
+  /** Draws it part of the way between its last two places. */
+  draw(between: number) {
+    this.group.position.lerpVectors(this.before, this.at, between);
+  }
+
+  /** Returns the noise to make, if it has just started one. */
+  step(dt: number, player: Player): Noise | null {
     this.time += dt;
-    const local = player.position.clone().sub(this.group.position);
+    this.travel(dt, player);
+    this.moveArms(dt);
+    const local = player.position.clone().sub(this.at);
 
     const pressed =
       player.state === "ground" &&
@@ -306,7 +530,8 @@ export class Toilet {
     this.level = WATER - (this.rumble === "flush" ? force * FLUSH_DROP : 0);
     this.swirl(dt, force);
 
-    this.group.rotation.z = Math.sin(this.time * 31) * 0.006 * force;
+    const waddle = this.legs[0]?.how === "walk" ? Math.sin(this.time * 9) * 0.02 : 0;
+    this.group.rotation.z = Math.sin(this.time * 31) * 0.006 * force + waddle;
     this.group.rotation.x = Math.sin(this.time * 37) * 0.005 * force;
     this.look(dt, local, force);
 

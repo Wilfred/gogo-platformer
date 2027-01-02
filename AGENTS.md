@@ -48,15 +48,18 @@ with ideas, and we build them and play them together.
   and song. Add `#snow`, `#monster` or `#toilet` to the address to start in that level.
   Each level also needs a picture button in the pause menu in `index.html`.
 - `src/level.ts`: builds a level from its design, including the statues.
-- `src/toilet.ts`: the giant toilet, its ladders, gurgling and flushing, and the
-  toilet rolls.
+- `src/toilet.ts`: the giant toilet, its ladders, gurgling, flushing and climbing
+  up buildings, and the toilet rolls.
 - `src/gems.ts`: how gems look, sparkle and drop.
-- `src/baddies.ts`: how the monsters look and behave, including the big one.
+- `src/baddies.ts`: how the monsters behave, including the big one.
+- `src/monster.ts`: how the monsters look and all their moves.
 - `src/songs.ts`: the tunes, chords, basslines and beats for each level.
 - `src/sound.ts`: the instruments that play them, and the sound effects, all made
   with Tone.js.
 - `src/player.ts`: movement, climbing and swimming. Speeds are at the top.
-- `src/character.ts`: the person and their animation.
+- `src/character.ts`: the person, their hairstyles and their animation.
+- `src/looks.ts`: the hairstyles and colours to choose from.
+- `src/dressup.ts`: the screen for choosing them.
 - `src/camera.ts`, `src/input.ts`, `src/particles.ts`: camera, controls, effects.
 - `src/main.ts`: game loop, hints, gem counting, winning and changing level.
 - Prefer existing libraries over custom code.

@@ -1,25 +1,29 @@
 import * as THREE from "three";
+import { type Hairstyle, type Look, PARTS } from "./looks";
 import { dampAngle, type State } from "./player";
 
-const SKIN = "#f0b48a";
-const SHIRT = "#e8553d";
-const SHORTS = "#2c4a6e";
-const HAIR = "#5b3424";
-const SHOES = "#fff4dc";
-const PACK = "#f2c14e";
+const cloth = (color: string) => new THREE.MeshLambertMaterial({ color, flatShading: true });
+const SKIN = cloth("#f0b48a");
+const EYES = cloth("#23201e");
+const PACK = cloth("#f2c14e");
+const TIES = cloth("#ffd84d");
 
-function box(w: number, h: number, d: number, color: string, y = 0, z = 0) {
-  const mesh = new THREE.Mesh(
-    new THREE.BoxGeometry(w, h, d),
-    new THREE.MeshLambertMaterial({ color, flatShading: true }),
-  );
+function box(w: number, h: number, d: number, material: THREE.Material, y = 0, z = 0) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
   mesh.position.set(0, y, z);
   mesh.castShadow = true;
   return mesh;
 }
 
 /** A limb that hangs down from its joint, with a second joint half way. */
-function limb(x: number, y: number, size: number, length: number, upper: string, lower: string) {
+function limb(
+  x: number,
+  y: number,
+  size: number,
+  length: number,
+  upper: THREE.Material,
+  lower: THREE.Material,
+) {
   const joint = new THREE.Group();
   joint.position.set(x, y, 0);
   const middle = new THREE.Group();
@@ -27,6 +31,60 @@ function limb(x: number, y: number, size: number, length: number, upper: string,
   joint.add(box(size, length / 2, size, upper, -length / 4), middle);
   middle.add(box(size * 0.88, length / 2, size * 0.88, lower, -length / 4));
   return { joint, middle };
+}
+
+/** Hair for a head whose middle is 0.22 up, and which is 0.26 from there to its edge. */
+function createHair(style: Hairstyle, material: THREE.Material) {
+  const hair = new THREE.Group();
+  const add = (geometry: THREE.BufferGeometry, x: number, y: number, z: number, of = material) => {
+    const mesh = new THREE.Mesh(geometry, of);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = true;
+    hair.add(mesh);
+    return mesh;
+  };
+  /** Something pointing out of the head, `back` and `side` ways from straight up. */
+  const spike = (r: number, length: number, back: number, side: number) => {
+    const mesh = add(new THREE.ConeGeometry(r, length, 5), 0, 0.22, -0.02);
+    mesh.rotation.set(-back, 0, side);
+    mesh.translateY(0.24 + length / 2);
+  };
+
+  if (style !== "mohawk") {
+    const cap = new THREE.SphereGeometry(0.3, 7, 4, 0, Math.PI * 2, 0, Math.PI * 0.55);
+    add(cap, 0, 0.25, -0.04).rotation.x = -0.35;
+  }
+  switch (style) {
+    case "spiky":
+      for (const back of [-0.35, 0.35, 1.05, 1.7]) {
+        for (const side of back < 1.5 ? [-0.75, 0, 0.75] : [0]) spike(0.12, 0.32, back, side);
+      }
+      break;
+    case "curly":
+      for (const [x, y, z] of [
+        [0, 0.52, 0.08], [-0.2, 0.46, 0.06], [0.2, 0.46, 0.06], [-0.3, 0.3, -0.04], [0.3, 0.3, -0.04],
+        [0, 0.54, -0.16], [-0.2, 0.44, -0.22], [0.2, 0.44, -0.22], [0, 0.34, -0.33],
+        [-0.22, 0.2, -0.24], [0.22, 0.2, -0.24], [0, 0.14, -0.28],
+      ]) {
+        add(new THREE.IcosahedronGeometry(0.16, 0), x, y, z).rotation.set(x * 9, y * 9, z * 9);
+      }
+      break;
+    case "long":
+      add(new THREE.BoxGeometry(0.52, 0.56, 0.14), 0, 0.06, -0.24);
+      for (const side of [-1, 1]) add(new THREE.BoxGeometry(0.1, 0.46, 0.24), side * 0.26, 0.1, -0.1);
+      break;
+    case "bunches":
+      for (const side of [-1, 1]) {
+        add(new THREE.BoxGeometry(0.08, 0.1, 0.1), side * 0.31, 0.3, -0.06, TIES);
+        add(new THREE.IcosahedronGeometry(0.15, 0), side * 0.43, 0.26, -0.06).scale.y = 1.2;
+        add(new THREE.ConeGeometry(0.11, 0.3, 5), side * 0.47, 0.06, -0.06).rotation.x = Math.PI;
+      }
+      break;
+    case "mohawk":
+      for (const back of [-0.65, -0.25, 0.15, 0.55, 0.95, 1.35, 1.75]) spike(0.12, 0.34, back, 0);
+      break;
+  }
+  return hair;
 }
 
 /**
@@ -50,8 +108,10 @@ export class Character {
 
   private body = new THREE.Group();
   private head = new THREE.Group();
-  private arms = [-1, 1].map((side) => limb(side * 0.33, 0.45, 0.16, 0.62, SHIRT, SKIN));
-  private legs = [-1, 1].map((side) => limb(side * 0.13, -0.1, 0.2, 0.7, SHORTS, SKIN));
+  private hair = new THREE.Group();
+  private colors = { hair: cloth("#fff"), top: cloth("#fff"), trousers: cloth("#fff"), shoes: cloth("#fff") };
+  private arms = [-1, 1].map((side) => limb(side * 0.33, 0.45, 0.16, 0.62, this.colors.top, SKIN));
+  private legs = [-1, 1].map((side) => limb(side * 0.13, -0.1, 0.2, 0.7, this.colors.trousers, SKIN));
   private phase = 0;
   private time = 0;
 
@@ -62,36 +122,37 @@ export class Character {
 
     const torso = new THREE.Mesh(
       new THREE.CylinderGeometry(0.34, 0.27, 0.62, 6).scale(1, 1, 0.68),
-      new THREE.MeshLambertMaterial({ color: SHIRT, flatShading: true }),
+      this.colors.top,
     );
     torso.position.y = 0.2;
     torso.castShadow = true;
     this.body.add(torso, box(0.36, 0.38, 0.18, PACK, 0.24, -0.27));
 
     this.head.position.y = 0.52;
-    const face = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(0.26, 1),
-      new THREE.MeshLambertMaterial({ color: SKIN, flatShading: true }),
-    );
+    const face = new THREE.Mesh(new THREE.IcosahedronGeometry(0.26, 1), SKIN);
     face.position.y = 0.22;
     face.castShadow = true;
-    const hair = new THREE.Mesh(
-      new THREE.SphereGeometry(0.3, 7, 4, 0, Math.PI * 2, 0, Math.PI * 0.55),
-      new THREE.MeshLambertMaterial({ color: HAIR, flatShading: true }),
-    );
-    hair.position.set(0, 0.25, -0.04);
-    hair.rotation.x = -0.35;
-    hair.castShadow = true;
-    this.head.add(face, hair);
+    this.head.add(face, this.hair);
     for (const side of [-1, 1]) {
-      const eye = box(0.05, 0.08, 0.03, "#23201e", 0.22, 0.25);
+      const eye = box(0.05, 0.08, 0.03, EYES, 0.22, 0.25);
       eye.position.x = side * 0.1;
       this.head.add(eye);
     }
     this.body.add(this.head);
 
     for (const { joint } of [...this.arms, ...this.legs]) this.body.add(joint);
-    for (const { middle } of this.legs) middle.add(box(0.2, 0.1, 0.32, SHOES, -0.34, 0.05));
+    for (const { middle } of this.legs) middle.add(box(0.2, 0.1, 0.32, this.colors.shoes, -0.34, 0.05));
+  }
+
+  /** Changes hair and clothes. */
+  wear(look: Look) {
+    for (const part of PARTS) this.colors[part].color.set(look[part]);
+    this.head.remove(this.hair);
+    this.hair.traverse((object) => {
+      if (object instanceof THREE.Mesh) object.geometry.dispose();
+    });
+    this.hair = createHair(look.style, this.colors.hair);
+    this.head.add(this.hair);
   }
 
   update(dt: number, state: State, velocity: THREE.Vector3, facing: number) {

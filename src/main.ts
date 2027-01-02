@@ -3,9 +3,11 @@ import * as THREE from "three";
 import { Baddies } from "./baddies";
 import { FollowCamera } from "./camera";
 import { Character } from "./character";
+import { DressUp } from "./dressup";
 import { Input } from "./input";
 import { DESIGNS } from "./designs";
 import { createLevel } from "./level";
+import { loadLook } from "./looks";
 import { Particles } from "./particles";
 import { Player, type State } from "./player";
 import { Snowfall } from "./snowfall";
@@ -33,15 +35,17 @@ scene.background = fog.color;
 scene.add(new THREE.HemisphereLight("#e8f8ff", "#a88f6a", 1.9));
 
 const sun = new THREE.DirectionalLight("#fff1d0", 2.4);
-const SUN_OFFSET = new THREE.Vector3(9, 30, 12);
+const SUN_OFFSET = new THREE.Vector3(15, 50, 20);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 sun.shadow.bias = -0.0005;
 sun.shadow.normalBias = 0.04;
-Object.assign(sun.shadow.camera, { left: -28, right: 28, top: 28, bottom: -28, far: 80 });
+Object.assign(sun.shadow.camera, { left: -28, right: 28, top: 28, bottom: -28, far: 120 });
 scene.add(sun, sun.target);
 
 const character = new Character();
+character.wear(loadLook());
+const dressUp = new DressUp();
 const particles = new Particles();
 const snowfall = new Snowfall();
 const input = new Input(canvas);
@@ -193,8 +197,9 @@ function step() {
     sound.play("squash");
     particles.burst(player.position, "#ffffff", 40, 7);
   }
-  const rumble = level.toilet?.step(STEP, player);
-  if (rumble) sound.play(rumble);
+  const noise = level.toilet?.step(STEP, player);
+  if (noise) sound.play(noise);
+  if (noise === "thud") particles.burst(level.toilet!.group.position, "#fff6df", 40, 11);
   const bubble = level.toilet?.bubble();
   if (bubble) particles.burst(bubble, Math.random() < 0.5 ? "#ff5a1f" : "#ffc23d", 6, 5);
   const enteredWater = player.state === "swim" && before === "air";
@@ -238,6 +243,7 @@ function advance(dt: number) {
     behind -= STEP;
   }
   drawn.lerpVectors(previous, player.position, behind / STEP);
+  level.toilet?.draw(behind / STEP);
   character.root.position.copy(drawn);
   character.update(dt, player.state, player.velocity, player.facing);
   particles.update(dt);
@@ -302,7 +308,19 @@ function resume() {
   sound.setPaused(false);
 }
 
+/** Opens the wardrobe, which pauses the game. */
+function dress() {
+  menu.close();
+  input.clear();
+  document.exitPointerLock?.();
+  dressUp.start();
+}
+
 function togglePause() {
+  if (dressUp.open) {
+    dressUp.close();
+    return;
+  }
   if (!menu.open) pause();
   // Some browsers report one press of Escape twice: once for letting go of the
   // mouse, which pauses, and once as a key.
@@ -314,6 +332,16 @@ levelButtons.forEach((button, i) => {
   // Choosing the level being played just carries on with it.
   button.addEventListener("click", () => (i === current ? resume() : load(i)));
 });
+dressUp.onChange = (look) => {
+  character.wear(look);
+  sound.play("jump");
+};
+dressUp.onClose = () => {
+  input.clear();
+  sound.setPaused(false);
+};
+$("clothes").addEventListener("click", dress);
+$("dressed").addEventListener("click", () => dressUp.close());
 $("resume").addEventListener("click", resume);
 $("restart").addEventListener("click", () => load(current));
 $("pause").addEventListener("click", pause);
@@ -331,7 +359,7 @@ menu.addEventListener("keydown", (e) => {
 });
 // Escape lets go of a captured mouse without sending a key press.
 document.addEventListener("pointerlockchange", () => {
-  if (!document.pointerLockElement && !won) pause();
+  if (!document.pointerLockElement && !won && !dressUp.open) pause();
 });
 
 function toggleSound() {
@@ -356,12 +384,19 @@ input.onPause = togglePause;
 $("again").addEventListener("click", () => load(0));
 resize();
 enter();
+dress();
 
 let last = performance.now();
 renderer.setAnimationLoop((now: number) => {
   // Long gaps, such as a hidden tab, are skipped rather than caught up on.
-  if (!menu.open) advance(THREE.MathUtils.clamp((now - last) / 1000, 0, 0.1));
+  const dt = THREE.MathUtils.clamp((now - last) / 1000, 0, 0.1);
   last = now;
+  if (dressUp.open) {
+    dressUp.update(dt);
+    renderer.render(dressUp.scene, dressUp.camera);
+    return;
+  }
+  if (!menu.open) advance(dt);
   render(now);
 });
 
@@ -378,6 +413,7 @@ if (import.meta.env.DEV) {
     },
     sound,
     follow,
+    dressUp,
     load,
     renderer,
     advance,

@@ -29,7 +29,8 @@ export class Input {
   constructor(canvas: HTMLCanvasElement) {
     addEventListener("keydown", (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.code === "KeyR" && !e.repeat) this.onRestart();
+      const inDialog = e.target instanceof Element && e.target.closest("dialog") !== null;
+      if (e.code === "KeyR" && !e.repeat && !inDialog) this.onRestart();
       if (e.code === "KeyM" && !e.repeat) this.onMute();
       if (e.code === "Escape") {
         // Otherwise the browser would close the menu as soon as it opened.
@@ -37,8 +38,8 @@ export class Input {
         if (!e.repeat) this.onPause();
       }
       const action = KEYS[e.code];
-      // Leave Space alone when a button has focus, so it can be pressed.
-      if (!action || e.target instanceof HTMLButtonElement) return;
+      // Leave the keys alone when they are for a button or a choice.
+      if (!action || inDialog || e.target instanceof HTMLButtonElement) return;
       e.preventDefault();
       if (!e.repeat) this.press(action);
     });

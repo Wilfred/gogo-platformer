@@ -1,6 +1,6 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
-import { type Design, type Rock, SEABED } from "./designs";
+import { type Building, type Design, type Rock, SEABED } from "./designs";
 import { Gem } from "./gems";
 import { createRolls, Toilet } from "./toilet";
 
@@ -121,6 +121,52 @@ function createRock(rock: Rock, design: Design) {
   const collider = RAPIER.ColliderDesc.convexHull(
     new Float32Array(solid.flatMap((p) => [p.x, p.y, p.z])),
   )!;
+  return { group, collider };
+}
+
+function createBuilding({ x, y, z, w, d, h, color, roof }: Building) {
+  const group = new THREE.Group();
+  group.position.set(x, y, z);
+  const walls = shadowed(new THREE.Mesh(new THREE.BoxGeometry(w, h - 0.5, d), flat(color)));
+  walls.position.y = (h - 0.5) / 2;
+  const top = shadowed(new THREE.Mesh(new THREE.BoxGeometry(w + 0.2, 0.5, d + 0.2), flat(roof)));
+  top.position.y = h - 0.25;
+  const door = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.2, 0.1), flat("#7a4a35"));
+  door.position.set(0, 1.1, d / 2);
+  group.add(walls, top, door);
+
+  // Rows of windows on each side, some with the lights on.
+  const panes: THREE.Matrix4[] = [];
+  for (const [turn, width, out] of [
+    [0, w, d / 2],
+    [Math.PI / 2, d, w / 2],
+    [Math.PI, w, d / 2],
+    [-Math.PI / 2, d, w / 2],
+  ]) {
+    const across = Math.floor(width / 2.6);
+    for (let floor = 2.6; floor < h - 1.2; floor += 2.6) {
+      for (let i = 0; i < across; i++) {
+        const along = ((i + 0.5) / across - 0.5) * width;
+        panes.push(
+          new THREE.Matrix4()
+            .makeRotationY(turn)
+            .multiply(new THREE.Matrix4().makeTranslation(along, floor + 0.5, out)),
+        );
+      }
+    }
+  }
+  const windows = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(1.2, 1.3, 0.1),
+    new THREE.MeshLambertMaterial(),
+    panes.length,
+  );
+  panes.forEach((pane, i) => {
+    windows.setMatrixAt(i, pane);
+    windows.setColorAt(i, new THREE.Color(random(0, 1) < 0.35 ? "#ffe48a" : "#bfe6f5"));
+  });
+  group.add(windows);
+
+  const collider = RAPIER.ColliderDesc.cuboid(w / 2, h / 2, d / 2).setTranslation(x, y + h / 2, z);
   return { group, collider };
 }
 
@@ -483,14 +529,18 @@ export function createLevel(design: Design): Level {
   const toilet = design.toilet && new Toilet(design.toilet);
   if (toilet) {
     scene.add(toilet.group);
-    for (const part of toilet.parts) {
-      (part.climbable ? climbable : opaque).add(world.createCollider(part.collider).handle);
-    }
+    toilet.build(world, climbable, opaque);
   }
   const waterAt = (position: THREE.Vector3) => toilet?.surfaceAt(position) ?? 0;
 
   for (const [x, y, z, count] of design.rolls ?? []) {
     const { group, collider } = createRolls(x, y, z, count);
+    scene.add(group);
+    climbable.add(world.createCollider(collider).handle);
+  }
+
+  for (const building of design.buildings ?? []) {
+    const { group, collider } = createBuilding(building);
     scene.add(group);
     climbable.add(world.createCollider(collider).handle);
   }
@@ -531,6 +581,7 @@ export function createLevel(design: Design): Level {
   for (const gem of design.gems) {
     addGem(Array.isArray(gem) ? new THREE.Vector3(...gem) : offWall(gem.wall, gem.angle, gem.y));
   }
+  toilet?.load(gems);
   const statueGems = (statue?.gems ?? []).map((gem) => addGem(statue!.group.localToWorld(gem)));
   let squashed = false;
 

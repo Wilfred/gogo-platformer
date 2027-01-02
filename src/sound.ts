@@ -366,6 +366,11 @@ function createEffects(output: Tone.Gain) {
     bump: () => sweep([330, 130, 240, 110], 0.1),
     squash: () => sweep([180, 90, 700], 0.11),
     splash: () => splash.triggerAttackRelease(0.4, soon()),
+    boing: () => sweep([120, 420, 260, 700], 0.14),
+    thud: () => {
+      sweep([150, 45], 0.25);
+      splash.triggerAttackRelease(0.3, soon());
+    },
     sizzle: () => sizzle.triggerAttackRelease(1, soon()),
     win: () => tune(["C5", "E5", "G5", "C6", "G5", "C6", "E6", "G6"], 0.13),
   };
