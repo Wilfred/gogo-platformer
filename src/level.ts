@@ -2,6 +2,7 @@ import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 import { type Design, type Rock, SEABED } from "./designs";
 import { Gem } from "./gems";
+import { createRolls, Toilet } from "./toilet";
 
 export interface Level {
   design: Design;
@@ -10,6 +11,11 @@ export interface Level {
   gems: Gem[];
   flag: THREE.Group;
   climbable: Set<number>;
+  /** Big things that can't be climbed, but that block the view. */
+  opaque: Set<number>;
+  toilet?: Toilet;
+  /** The height of the water at this point, which is 0 except in the toilet. */
+  waterAt(position: THREE.Vector3): number;
   addGem(position: THREE.Vector3): Gem;
   /**
    * Squashes the statue if something has just landed on its head, making it
@@ -18,7 +24,7 @@ export interface Level {
   bonkStatue(feet: THREE.Vector3): boolean;
   /** Moves anything that is falling. */
   step(dt: number): void;
-  draw(time: number, cameraY: number): void;
+  draw(time: number, camera: THREE.Vector3): void;
 }
 
 const random = (min: number, max: number) =>
@@ -430,6 +436,7 @@ export function createLevel(design: Design): Level {
   const world = new RAPIER.World({ x: 0, y: 0, z: 0 });
   const scene = new THREE.Group();
   const climbable = new Set<number>();
+  const opaque = new Set<number>();
 
   for (const rock of design.rocks) {
     const { group, collider } = createRock(rock, design);
@@ -471,6 +478,21 @@ export function createLevel(design: Design): Level {
       statueColliders.push(collider);
       climbable.add(collider.handle);
     }
+  }
+
+  const toilet = design.toilet && new Toilet(design.toilet);
+  if (toilet) {
+    scene.add(toilet.group);
+    for (const part of toilet.parts) {
+      (part.climbable ? climbable : opaque).add(world.createCollider(part.collider).handle);
+    }
+  }
+  const waterAt = (position: THREE.Vector3) => toilet?.surfaceAt(position) ?? 0;
+
+  for (const [x, y, z, count] of design.rolls ?? []) {
+    const { group, collider } = createRolls(x, y, z, count);
+    scene.add(group);
+    climbable.add(world.createCollider(collider).handle);
   }
 
   for (const tree of design.trees) {
@@ -525,6 +547,9 @@ export function createLevel(design: Design): Level {
     gems,
     flag,
     climbable,
+    opaque,
+    toilet,
+    waterAt,
     addGem,
     bonkStatue(feet) {
       if (!statue || squashed) return false;
@@ -553,12 +578,15 @@ export function createLevel(design: Design): Level {
         statue.group.visible = scale.y > 0.03;
       }
     },
-    draw(time, cameraY) {
+    draw(time, camera) {
       water.update(time);
       fish.update(time);
       clouds.position.x = Math.sin(time * 0.02) * 12;
       flag.rotation.y = Math.sin(time * 1.5) * 0.25;
-      for (const gem of gems) gem.draw(time, cameraY);
+      for (const gem of gems) {
+        const water = waterAt(gem.mesh.position);
+        gem.draw(time, gem.mesh.position.y > water === camera.y > water);
+      }
     },
   };
 }

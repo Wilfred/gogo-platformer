@@ -29,6 +29,16 @@ export interface BaddieSpot {
   boss?: { sizes: number[]; gems: number };
 }
 
+/** A giant toilet, facing +z, with a pool in its bowl. */
+export interface ToiletSpot {
+  x: number;
+  y: number;
+  z: number;
+  color: string;
+  seat: string;
+  water: string;
+}
+
 /** A gem at a point, or stuck to the side of a rock, `angle` round from +x. */
 export type GemSpot = [x: number, y: number, z: number] | { wall: Rock; angle: number; y: number };
 
@@ -37,6 +47,8 @@ export interface Design {
   name: string;
   song: SongName;
   start: [x: number, y: number, z: number];
+  /** Starts with the camera low down, looking up at something tall. */
+  lookUp?: boolean;
   /** Swimmers are kept inside this circle. */
   world: { x: number; z: number; radius: number };
   sky: string;
@@ -54,6 +66,9 @@ export interface Design {
   /** Underwater arches to swim through, rotated about the vertical axis. */
   arches: { x: number; z: number; turn: number }[];
   statue?: { kind: "monster" | "snowman"; x: number; y: number; z: number; turn: number };
+  toilet?: ToiletSpot;
+  /** Stacks of giant toilet rolls to climb. */
+  rolls?: [x: number, y: number, z: number, count: number][];
   trees: [x: number, y: number, z: number, size: number][];
   /** The middles of the circles that fish swim in. */
   fish: [x: number, z: number][];
@@ -272,5 +287,66 @@ const BIG_MONSTER: Design = {
   ],
 };
 
+const TOWEL_TOWER: Rock = { x: 13, z: -34, r: 3, top: 13, sides: 7 };
+
+const TOILET: Design = {
+  name: "toilet",
+  song: "plumby",
+  start: [0, 1.6, 3],
+  lookUp: true,
+  world: { x: 0, z: -24, radius: 42 },
+  sky: "#c3ecff",
+  deep: "#1f7f8c",
+  water: "#3fb6bd",
+  sand: "#e6dcc0",
+  turf: "#86d6bd",
+  strata: ["#f0f4f5", "#9fd0e0"],
+  leaves: ["#e88bb0", "#f2a3c2", "#f9c0d6"],
+  snowfall: false,
+  rocks: [
+    { x: 0, z: 0, r: 6, top: 1.6, sides: 9 },
+    { x: 0, z: -24, r: 18, top: 1.6, sides: 14 },
+    TOWEL_TOWER,
+  ],
+  flag: TOWEL_TOWER,
+  arches: [],
+  toilet: { x: 0, y: 1.6, z: -22, color: "#f7fafc", seat: "#f08cb4", water: "#3d9fe0" },
+  rolls: [
+    // Giant steps up to the seat.
+    [-10.5, 1.6, -12.5, 1],
+    [-13, 1.6, -17, 2],
+    [-10.1, 1.6, -21, 3],
+    [11.5, 1.6, -14, 1],
+  ],
+  trees: [
+    [-3.8, 1.6, 1, 1],
+    [4, 1.6, -0.5, 0.85],
+    [14.5, 1.6, -24, 1.1],
+    [-12, 1.6, -31, 1],
+  ],
+  fish: [
+    [14, -2],
+    [-14, -2],
+    [-26, -25],
+  ],
+  // All in the toilet!
+  gems: [
+    [0, 6.9, -18.5],
+    [3.4, 6.9, -21],
+    [-3.4, 6.9, -21],
+    [2.2, 6.9, -24.6],
+    [-2.2, 6.9, -24.6],
+    [0, 4, -22],
+    [2, 4.2, -20.2],
+    [-2, 4.2, -20.2],
+    [0, 4.2, -24.6],
+  ],
+  baddies: [
+    { x: 6, y: 1.6, z: -11, roam: 1.6, color: "#a9764a" },
+    { x: -5.5, y: 1.6, z: -10.5, roam: 1.5, color: "#8a5f3c", size: 0.8 },
+    { x: 11.5, y: 1.6, z: -20, roam: 1.5, color: "#a9764a", size: 1.2 },
+  ],
+};
+
 /** Played in this order. */
-export const DESIGNS = [ISLANDS, SNOW, BIG_MONSTER];
+export const DESIGNS = [ISLANDS, SNOW, BIG_MONSTER, TOILET];

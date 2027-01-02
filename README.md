@@ -1,11 +1,12 @@
 # Gogo Platformer
 
 A small low-poly 3D platformer. Run, jump, climb and swim around the islands to
-find all the gems, then climb to the red flag. There are three levels: sunny
+find all the gems, then climb to the red flag. There are four levels: sunny
 islands with a giant stone monster, a [snowy
-one](https://wilfred.github.io/gogo-platformer/#snow) with a giant snowman, and
+one](https://wilfred.github.io/gogo-platformer/#snow) with a giant snowman,
 [one big monster](https://wilfred.github.io/gogo-platformer/#monster) with all
-the gems.
+the gems, and [a giant gurgling
+toilet](https://wilfred.github.io/gogo-platformer/#toilet) with gems in its bowl.
 
 **[Play it in your browser](https://wilfred.github.io/gogo-platformer/)**
 

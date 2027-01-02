@@ -297,6 +297,24 @@ function createEffects(output: Tone.Gain) {
     envelope: { attack: 0.01, decay: 0.45, sustain: 0 },
   }).connect(splashFilter);
 
+  // For the toilet: round, bubbly bloops over a rumble that opens and closes.
+  const bloop = new Tone.Synth({
+    volume: -3,
+    oscillator: { type: "sine" },
+    envelope: { attack: 0.01, decay: 0.1, sustain: 0.5, release: 0.04 },
+  }).connect(output);
+  const throat = new Tone.Filter({ frequency: 300, type: "bandpass", Q: 3 }).connect(output);
+  const rumble = new Tone.NoiseSynth({
+    volume: 2,
+    noise: { type: "brown" },
+    envelope: { attack: 0.3, decay: 0.1, sustain: 1, release: 0.6 },
+  }).connect(throat);
+  const rush = new Tone.NoiseSynth({
+    volume: -13,
+    noise: { type: "pink" },
+    envelope: { attack: 0.25, decay: 2.6, sustain: 0.05, release: 0.6 },
+  }).connect(new Tone.Filter(2600, "lowpass").connect(output));
+
   // A synth can't be started twice at the same moment.
   let last = 0;
   const soon = () => (last = Math.max(Tone.immediate(), last + 0.02));
@@ -313,7 +331,30 @@ function createEffects(output: Tone.Gain) {
     notes.forEach((note, i) => chime.triggerAttackRelease(note, gap, time + i * gap));
   };
 
+  let gurgled = 0;
+  const gurgle = (length: number, delay = 0) => {
+    const start = Math.max(soon() + delay, gurgled);
+    gurgled = start + length + 0.3;
+    rumble.triggerAttackRelease(length, start);
+    // Sinks lower and slower towards the end, like the last of a bath.
+    for (let t = 0; t < length; ) {
+      const along = t / length;
+      const each = 0.07 + along * 0.09 + Math.random() * 0.06;
+      const low = (190 - along * 90) * (0.75 + Math.random() * 0.6);
+      const time = start + t;
+      bloop.triggerAttackRelease(low, each * 0.7, time, 0.6 + Math.random() * 0.4);
+      bloop.frequency.exponentialRampToValueAtTime(low * 2.3, time + each * 0.8);
+      throat.frequency.linearRampToValueAtTime(180 + Math.random() * 500, time + each);
+      t += each + (Math.random() < 0.2 ? 0.12 : 0.01);
+    }
+  };
+
   return {
+    gurgle: () => gurgle(2.2),
+    flush: () => {
+      rush.triggerAttackRelease(2.8, soon());
+      gurgle(2, 1.7);
+    },
     jump: () => sweep([280, 620], 0.14),
     gem: () => tune(["B5", "E6", "G6", "B6"], 0.07),
     bump: () => sweep([330, 130, 240, 110], 0.1),

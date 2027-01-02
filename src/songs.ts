@@ -248,5 +248,56 @@ const stompy: Song = {
   ],
 };
 
-export const SONGS = { bouncy, snowy, stompy };
+// ---- Level 4: sneaking up on the giant toilet ----
+
+const PLUMB_CHORDS: Chord[] = ["Am", "Am", "Dm", "E", "Am", "F", "E", "Am"];
+const PLUMB_TUNE = [
+  "A4 . C5 . E5 . C5 .",
+  "D5 C5 B4 . A4 . . .",
+  "D5 . F5 . A5 . F5 .",
+  "G#5 . E5 . B4 . . .",
+  "A5 . E5 . C5 . E5 .",
+  "F5 . C5 . A4 . C5 .",
+  "B4 . D5 . G#5 . E5 .",
+  "A5 . . E5 A4 . . .",
+];
+const PLUMB_GROOVE: Groove = {
+  kick: "x.......x.x.....",
+  snare: "....x.......x..o",
+  hat: "x..ox..ox..ox..o",
+  bass: "1...5...8...5.3.",
+  strum: "....x.......x...",
+};
+
+const plumby: Song = {
+  dry: { tempo: 126, cutoff: 9000, echo: 0.1, wobble: 0 },
+  wet: { tempo: 90, cutoff: 750, echo: 0.4, wobble: 0.7 },
+  swing: 0.5,
+  sections: [
+    { groove: PLUMB_GROOVE, chords: PLUMB_CHORDS, tune: PLUMB_TUNE, fill: true },
+    {
+      groove: {
+        ...PLUMB_GROOVE,
+        kick: "x...x...x...x...",
+        strum: "..x...x...x...x.",
+        sparkle: "0...2...1...2...",
+      },
+      chords: ["C", "G", "Am", "Em", "F", "C", "Dm", "E"],
+      tune: [
+        "G5 . E5 . C5 . E5 .",
+        "D5 . G5 . B5 . . .",
+        "C6 . A5 . E5 . A5 .",
+        "G5 . E5 . B4 . . .",
+        "A5 . F5 . C5 . F5 .",
+        "G5 . E5 . C5 . . .",
+        "F5 . D5 . A5 . F5 .",
+        "E5 . G#5 . B5 . . .",
+      ],
+      fill: true,
+    },
+    { groove: PLUMB_GROOVE, chords: PLUMB_CHORDS, tune: PLUMB_TUNE, harmony: true, fill: true },
+  ],
+};
+
+export const SONGS = { bouncy, snowy, stompy, plumby };
 export type SongName = keyof typeof SONGS;

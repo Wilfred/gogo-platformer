@@ -29,7 +29,7 @@ const MAX_FALL = 22;
 const COYOTE_TIME = 0.1;
 const JUMP_BUFFER = 0.12;
 const MANTLE_TIME = 0.35;
-/** Height of the feet while floating at the surface. */
+/** Height of the feet while floating, compared to the surface. */
 const FLOAT_LEVEL = -1.15;
 /** Gap between the middle of the body and a climbed wall. */
 const WALL_GAP = RADIUS + 0.06;
@@ -121,8 +121,9 @@ export class Player {
       this.state = "air";
     }
 
-    const sinking = this.position.y < -1 && velocity.y <= 0;
-    if (sinking || this.position.y < -1.4) this.state = "swim";
+    const height = this.position.y - this.level.waterAt(this.position);
+    const sinking = height < -1 && velocity.y <= 0;
+    if (sinking || height < -1.4) this.state = "swim";
     else this.tryGrab(move);
   }
 
@@ -161,13 +162,13 @@ export class Player {
 
     if (climb < 0) {
       if (this.controller.computedGrounded()) this.letGo();
-      else if (this.position.y < FLOAT_LEVEL - 0.1) this.state = "swim";
+      else if (this.position.y < this.level.waterAt(this.position) + FLOAT_LEVEL - 0.1) this.state = "swim";
     }
   }
 
   private swim(dt: number, { move, jumpHeld, dive }: Intent) {
     const { velocity, position } = this;
-    const depth = FLOAT_LEVEL - position.y;
+    const depth = this.level.waterAt(position) + FLOAT_LEVEL - position.y;
     if (this.sinceJump < JUMP_BUFFER && depth < 0.3) {
       this.jump(JUMP_SPEED * 0.85);
       this.state = "air";

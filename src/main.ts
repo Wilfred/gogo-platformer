@@ -132,7 +132,9 @@ function collectGems() {
     collected++;
     particles.burst(gem.mesh.position, "#ffb52e", 14, 5);
     sound.play("gem");
-    if (collected === level.gems.length) say("All gems found! Climb to the red flag");
+    if (collected < level.gems.length) continue;
+    level.toilet?.cheerUp();
+    say("All gems found! Climb to the red flag");
   }
 }
 
@@ -189,10 +191,15 @@ function step() {
     sound.play("squash");
     particles.burst(player.position, "#ffffff", 40, 7);
   }
+  const rumble = level.toilet?.step(STEP, player);
+  if (rumble) sound.play(rumble);
+  const bubble = level.toilet?.bubble();
+  if (bubble) particles.burst(bubble, "#dff6ff", 5, 5);
   const enteredWater = player.state === "swim" && before === "air";
   const leapt = before === "swim" && player.state === "air";
   if (enteredWater || leapt) {
-    particles.burst(player.position.clone().setY(0.1), "#dff6ff", enteredWater ? 24 : 12, 5);
+    const surface = player.position.clone().setY(level.waterAt(player.position) + 0.1);
+    particles.burst(surface, "#dff6ff", enteredWater ? 24 : 12, 5);
   }
   if (enteredWater) sound.play("splash");
   sound.setUnderwater(player.state === "swim");
@@ -239,9 +246,9 @@ function setText(id: string, text: string) {
 }
 
 function render(now: number) {
-  level.draw(now / 1000, follow.camera.position.y);
+  level.draw(now / 1000, follow.camera.position);
 
-  const under = follow.camera.position.y < 0;
+  const under = follow.camera.position.y < level.waterAt(follow.camera.position);
   const look = under ? DEEP : SKY;
   fog.color.set(under ? level.design.deep : level.design.sky);
   fog.near = look.near;

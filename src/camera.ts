@@ -5,22 +5,29 @@ import type { Level } from "./level";
 import { dampAngle, type Player } from "./player";
 
 const DISTANCE = 8.5;
+const PITCH = 0.35;
+const LOW_PITCH = -0.05;
 
 /** Orbits the player, and drifts round behind them when left alone. */
 export class FollowCamera {
   readonly camera = new THREE.PerspectiveCamera(55, 1, 0.1, 260);
   yaw = 0;
 
-  private pitch = 0.35;
+  private pitch = PITCH;
+  /** Still low down from looking up at the start. */
+  private low = false;
   private distance = DISTANCE;
   private sinceLook = Infinity;
+  private start = new THREE.Vector3();
   private target = new THREE.Vector3();
 
   constructor(public level: Level) {}
 
   reset(position: THREE.Vector3) {
     this.yaw = 0;
-    this.pitch = 0.35;
+    this.low = this.level.design.lookUp ?? false;
+    this.pitch = this.low ? LOW_PITCH : PITCH;
+    this.start.copy(position);
     this.target.copy(position);
     this.target.y += 1.3;
   }
@@ -34,6 +41,12 @@ export class FollowCamera {
     this.sinceLook = look.x || look.y ? 0 : this.sinceLook + dt;
     this.yaw -= look.x;
     this.pitch = THREE.MathUtils.clamp(this.pitch + look.y, -0.5, 1.3);
+
+    if (look.x || look.y) this.low = false;
+    // Rises to its usual place once the player sets off.
+    if (this.low && player.position.distanceTo(this.start) > 3) {
+      this.pitch = THREE.MathUtils.damp(this.pitch, PITCH, 0.6, dt);
+    }
 
     if (this.sinceLook > 1) {
       const behind = player.facing + Math.PI;
@@ -53,7 +66,7 @@ export class FollowCamera {
     this.target.z = THREE.MathUtils.damp(this.target.z, wanted.z, 18, dt);
 
     const out = new THREE.Vector3().setFromSphericalCoords(1, Math.PI / 2 - this.pitch, this.yaw);
-    // Only rocks block the view. Trees and arches are small enough to ignore.
+    // Only big things block the view. Trees and arches are small enough to ignore.
     const hit = this.level.world.castRay(
       new RAPIER.Ray(this.target, out),
       DISTANCE + 0.3,
@@ -62,7 +75,7 @@ export class FollowCamera {
       undefined,
       undefined,
       undefined,
-      (collider) => this.level.climbable.has(collider.handle),
+      ({ handle }) => this.level.climbable.has(handle) || this.level.opaque.has(handle),
     );
     const clear = hit ? Math.max(hit.timeOfImpact - 0.3, 0.8) : DISTANCE;
     // Move in at once so as not to see through walls, but ease back out.

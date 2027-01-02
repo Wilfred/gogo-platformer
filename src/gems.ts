@@ -101,11 +101,11 @@ export class Gem {
     if (t === 1) this.drop = null;
   }
 
-  draw(time: number, cameraY: number) {
+  draw(time: number, sameSide: boolean) {
     this.mesh.rotation.y = time * 1.6 + this.phase;
     // See-through things don't hide each other, so gems on the far side of the
     // water's surface are drawn before the water, and the others after it.
-    const order = this.mesh.position.y > 0 === cameraY > 0 ? 1 : -2;
+    const order = sameSide ? 1 : -2;
     this.mesh.children.forEach((child, i) => {
       child.renderOrder = order + i * 0.1;
     });
