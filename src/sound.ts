@@ -32,13 +32,12 @@ export class Sound {
     } catch {
       // Storage can be unavailable; sound is simply on.
     }
-    // Browsers only allow sound once the player has pressed something.
+    // Browsers only allow sound once the player has pressed something. An iPad
+    // also stops it when switching apps, and needs another press to carry on.
     const gestures = ["keydown", "pointerdown", "pointerup", "click"];
     const wake = async () => {
-      await Tone.start();
-      if (Tone.getContext().state !== "running") return;
-      for (const type of gestures) removeEventListener(type, wake, true);
-      this.start();
+      if (Tone.getContext().state !== "running") await Tone.start();
+      if (Tone.getContext().state === "running") this.start();
     };
     for (const type of gestures) addEventListener(type, wake, true);
     document.addEventListener("visibilitychange", () => this.applyMute());

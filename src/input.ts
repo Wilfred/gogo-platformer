@@ -21,6 +21,9 @@ export class Input {
   onMute = () => {};
   onPause = () => {};
 
+  /** Whether the player is using the screen rather than a keyboard. */
+  touch = matchMedia("(pointer: coarse)").matches;
+
   private held = new Set<string>();
   private jumpQueued = false;
   private stick = { x: 0, y: 0 };
@@ -41,7 +44,9 @@ export class Input {
       // Leave the keys alone when they are for a button or a choice.
       if (!action || inDialog || e.target instanceof HTMLButtonElement) return;
       e.preventDefault();
-      if (!e.repeat) this.press(action);
+      if (e.repeat) return;
+      this.setTouch(false);
+      this.press(action);
     });
     addEventListener("keyup", (e) => {
       const action = KEYS[e.code];
@@ -63,9 +68,10 @@ export class Input {
     return { x: x * scale, y: y * scale };
   }
 
-  /** Forgets any keys that are down. */
+  /** Forgets anything that is held down. */
   clear() {
     this.held.clear();
+    this.stick = { x: 0, y: 0 };
     this.jumpQueued = false;
   }
 
@@ -96,12 +102,14 @@ export class Input {
 
   private bindLook(canvas: HTMLCanvasElement) {
     let dragging: number | null = null;
+    let last = { x: 0, y: 0 };
     canvas.addEventListener("pointerdown", (e) => {
       dragging = e.pointerId;
+      last = { x: e.clientX, y: e.clientY };
       canvas.setPointerCapture(e.pointerId);
       if (e.pointerType === "mouse") {
-        // Dragging still works where pointer lock is refused.
-        Promise.resolve(canvas.requestPointerLock()).catch(() => {});
+        // Dragging still works where pointer lock is refused, or missing as on an iPad.
+        Promise.resolve(canvas.requestPointerLock?.()).catch(() => {});
       }
     });
     const release = (e: PointerEvent) => {
@@ -112,23 +120,45 @@ export class Input {
     canvas.addEventListener("pointermove", (e) => {
       const locked = document.pointerLockElement === canvas;
       if (!locked && e.pointerId !== dragging) return;
-      const speed = e.pointerType === "touch" ? 0.007 : 0.003;
-      this.look.x += e.movementX * speed;
-      this.look.y += e.movementY * speed;
+      const speed = e.pointerType === "mouse" ? 0.003 : 0.007;
+      // Safari doesn't fill in the movement for fingers.
+      this.look.x += (locked ? e.movementX : e.clientX - last.x) * speed;
+      this.look.y += (locked ? e.movementY : e.clientY - last.y) * speed;
+      last = { x: e.clientX, y: e.clientY };
     });
   }
 
+  /** Shows or hides the on-screen controls. */
+  private setTouch(touch: boolean) {
+    if (touch === this.touch) return;
+    this.touch = touch;
+    this.clear();
+    document.body.classList.toggle("touch", touch);
+  }
+
   private bindTouch() {
-    if (!matchMedia("(pointer: coarse)").matches) return;
-    document.body.classList.add("touch");
+    document.body.classList.toggle("touch", this.touch);
+    // An iPad can have a keyboard too, so follow whichever is being used.
+    addEventListener("pointerdown", (e) => {
+      if (e.pointerType !== "mouse") this.setTouch(true);
+    }, true);
+    // Stops Safari zooming, and magnifying when a button is tapped twice.
+    addEventListener("gesturestart", (e) => e.preventDefault());
+    const controls = document.getElementById("touch")!;
+    for (const element of [controls, document.getElementById("game")!]) {
+      element.addEventListener("touchstart", (e) => e.preventDefault(), { passive: false });
+    }
 
     const stick = nipplejs.create({
       zone: document.getElementById("stick")!,
       mode: "static",
-      position: { left: "90px", bottom: "90px" },
-      size: 110,
+      position: { left: "50%", top: "50%" },
+      // The same test as for the button sizes in style.css.
+      size: matchMedia("(min-width: 600px) and (min-height: 600px)").matches ? 160 : 110,
       color: { front: "#fffdf5", back: "#17313f55" },
     });
+    // It may have moved since it was last touched, if the screen was turned.
+    controls.addEventListener("pointerdown", () => stick.reposition(), true);
     stick.on("move", (e) => {
       this.stick = { x: e.data.vector.x, y: e.data.vector.y };
     });

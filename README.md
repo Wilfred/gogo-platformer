@@ -36,6 +36,11 @@ to <https://wilfred.github.io/gogo-platformer/>.
 | Pause, choose a level | Escape or the pause button | Pause button       |
 | Sound on / off | M or the speaker button         | Speaker button        |
 
+On an iPad or phone the stick and buttons appear on the screen. If a keyboard is
+attached, they hide when it is used and come back with a touch. To play full
+screen on an iPad, open the game in Safari, tap Share and then Add to Home
+Screen.
+
 Watch out for the grumpy little monsters: they bump you away, but jump on their
 heads and they squash flat, bounce you up and disappear.
 

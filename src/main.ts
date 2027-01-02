@@ -69,23 +69,19 @@ let won = false;
 let celebrated = 0;
 let messageUntil = 0;
 
-const touch = document.body.classList.contains("touch");
-const WALK_HINT = touch
-  ? "Push into a wall to climb it"
-  : "WASD to move, Space to jump, mouse to look. Push into a wall to climb it";
-const CLIMB_HINT = touch
-  ? "Jump to leap off the wall, Down to let go"
-  : "W and S to climb, Space to leap off, Shift to let go";
-const SWIM_HINT = touch
-  ? "Down to dive, hold Jump to rise"
-  : "Shift to dive, hold Space to rise. Swim into a wall to climb out";
-const HINTS: Record<State, string> = {
-  ground: WALK_HINT,
-  air: WALK_HINT,
-  climb: CLIMB_HINT,
-  mantle: CLIMB_HINT,
-  swim: SWIM_HINT,
-};
+function hints(walk: string, climb: string, swim: string): Record<State, string> {
+  return { ground: walk, air: walk, climb, mantle: climb, swim };
+}
+const TOUCH_HINTS = hints(
+  "Push into a wall to climb it",
+  "Jump to leap off the wall, Down to let go",
+  "Down to dive, hold Jump to rise",
+);
+const KEY_HINTS = hints(
+  "WASD to move, Space to jump, mouse to look. Push into a wall to climb it",
+  "W and S to climb, Space to leap off, Shift to let go",
+  "Shift to dive, hold Space to rise. Swim into a wall to climb out",
+);
 
 function say(text: string) {
   $("message").textContent = text;
@@ -278,7 +274,7 @@ function render(now: number) {
   sun.position.copy(drawn).add(SUN_OFFSET);
 
   setText("gem-count", `${collected} / ${level.gems.length}`);
-  setText("hint", HINTS[player.state]);
+  setText("hint", (input.touch ? TOUCH_HINTS : KEY_HINTS)[player.state]);
   $("message").classList.toggle("show", clock < messageUntil && !won);
 
   renderer.render(scene, follow.camera);
@@ -368,6 +364,11 @@ menu.addEventListener("keydown", (e) => {
 // Escape lets go of a captured mouse without sending a key press.
 document.addEventListener("pointerlockchange", () => {
   if (!document.pointerLockElement && !won && !dressUp.open) pause();
+});
+
+// Waits for the player when they switch to another app.
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && !won && !dressUp.open) pause();
 });
 
 function toggleSound() {

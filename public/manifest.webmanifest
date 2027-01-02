@@ -1,0 +1,9 @@
+{
+  "name": "Gogo Platformer",
+  "short_name": "Gogo",
+  "start_url": "./",
+  "display": "fullscreen",
+  "background_color": "#9fdcf0",
+  "theme_color": "#9fdcf0",
+  "icons": [{ "src": "icon.png", "sizes": "512x512", "type": "image/png" }]
+}
