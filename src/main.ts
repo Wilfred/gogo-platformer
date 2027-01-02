@@ -127,7 +127,8 @@ function enter() {
   say(`Find all ${level.gems.length} gems, then climb to the red flag`);
 }
 
-const inLava = (position: THREE.Vector3) => level.toilet?.surfaceAt(position) != null;
+const inLava = (position: THREE.Vector3) =>
+  level.design.lavaSea !== undefined || level.pool?.surfaceAt(position) != null;
 
 function collectGems() {
   const middle = player.position.clone();
@@ -139,7 +140,7 @@ function collectGems() {
     particles.burst(gem.mesh.position, "#ffb52e", 14, 5);
     sound.play("gem");
     if (collected < level.gems.length) continue;
-    level.toilet?.cheerUp();
+    level.toilet?.die();
     say("All gems found! Climb to the red flag");
   }
 }
@@ -197,10 +198,17 @@ function step() {
     sound.play("squash");
     particles.burst(player.position, "#ffffff", 40, 7);
   }
-  const noise = level.toilet?.step(STEP, player);
+  const noise = level.pool?.step(STEP, player);
   if (noise) sound.play(noise);
   if (noise === "thud") particles.burst(level.toilet!.group.position, "#fff6df", 40, 11);
-  const bubble = level.toilet?.bubble();
+  // Steps back to see it fall.
+  if (noise === "groan" && level.toilet!.threw) follow.cut(0, -0.1);
+  if (noise === "pop") {
+    for (const color of ["#ffffff", "#f08cb4", "#ffcf3f"]) {
+      particles.burst(level.toilet!.middle, color, 30, 13);
+    }
+  }
+  const bubble = level.pool?.bubble();
   if (bubble) particles.burst(bubble, Math.random() < 0.5 ? "#ff5a1f" : "#ffc23d", 6, 5);
   const enteredWater = player.state === "swim" && before === "air";
   const leapt = before === "swim" && player.state === "air";

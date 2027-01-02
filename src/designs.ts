@@ -29,6 +29,19 @@ export interface BaddieSpot {
   boss?: { sizes: number[]; gems: number };
 }
 
+/** A volcano in giant steps, with lava in the top. */
+export interface VolcanoSpot {
+  x: number;
+  y: number;
+  z: number;
+  walls: [string, string];
+  ground: string;
+  inside: string;
+  lava: string;
+  swirl: string;
+  smoke: string;
+}
+
 /** A block with windows and a flat roof, standing on the ground at `y`. */
 export interface Building {
   x: number;
@@ -77,17 +90,20 @@ export interface Design {
   water: string;
   sand: string;
   turf: string;
+  /** Makes the sea into lava, with patches of this colour. It is safe to swim in. */
+  lavaSea?: string;
   strata: [string, string];
   leaves: [string, string, string];
   snowfall: boolean;
   /** The first rock is where the player starts. */
   rocks: Rock[];
-  /** The rock with the flag on top. */
-  flag: Rock;
+  /** Where the flag stands, such as on top of a rock. */
+  flag: { x: number; z: number; top: number };
   /** Underwater arches to swim through, rotated about the vertical axis. */
   arches: { x: number; z: number; turn: number }[];
   statue?: { kind: "monster" | "snowman"; x: number; y: number; z: number; turn: number };
   toilet?: ToiletSpot;
+  volcano?: VolcanoSpot;
   buildings?: Building[];
   /** Stacks of giant toilet rolls to climb. */
   rolls?: [x: number, y: number, z: number, count: number][];
@@ -309,6 +325,87 @@ const BIG_MONSTER: Design = {
   ],
 };
 
+const LOOKOUT_STACK: Rock = { x: 27, z: -24, r: 3, top: 7, sides: 7 };
+
+const VOLCANO: Design = {
+  name: "volcano",
+  song: "fiery",
+  start: [0, 1.6, 4],
+  lookUp: true,
+  world: { x: 0, z: -26, radius: 46 },
+  sky: "#c9b3ee",
+  deep: "#a82408",
+  water: "#e8330c",
+  lavaSea: "#ff9a1f",
+  sand: "#8f3a2c",
+  turf: "#7bbf5e",
+  strata: ["#6d5a7d", "#5d4b6d"],
+  leaves: ["#2f8f6b", "#45a86f", "#7ccf6a"],
+  snowfall: false,
+  rocks: [
+    { x: 0, z: 0, r: 7, top: 1.6, sides: 9 },
+    // Stepping stones to the volcano.
+    { x: 0, z: -9.6, r: 2, top: 1.2, float: 2.6 },
+    { x: 0.5, z: -14, r: 2, top: 1.3, float: 2.6 },
+    // An island on each side.
+    { x: -26, z: -20, r: 6, top: 1.6, sides: 9 },
+    { x: 25, z: -21, r: 6.5, top: 1.6, sides: 9 },
+    LOOKOUT_STACK,
+  ],
+  // On the far side of the crater.
+  flag: { x: 0, z: -41, top: 15.1 },
+  arches: [],
+  volcano: {
+    x: 0,
+    y: 1.6,
+    z: -35,
+    walls: ["#5d4b6d", "#75628a"],
+    ground: "#8a759c",
+    inside: "#8f3a2c",
+    lava: "#e8330c",
+    swirl: "#ffa928",
+    smoke: "#f3e6f5",
+  },
+  trees: [
+    [-4.5, 1.6, -1.5, 1.1],
+    [4.6, 1.6, 0.5, 0.9],
+    [-28.5, 1.6, -22, 1.2],
+    [-25, 1.6, -23.5, 0.8],
+    [22, 1.6, -18.5, 1],
+    [-15, 1.6, -27, 1],
+    [15.5, 1.6, -29, 1.1],
+  ],
+  fish: [
+    [14, -8],
+    [-14, -8],
+    [-25, -38],
+  ],
+  gems: [
+    [0, 2.3, -9.6],
+    [-26, 2.6, -19],
+    [27, 8, -24],
+    [5, 2.6, -19],
+    // On the steps, going round and up.
+    [-6, 7.1, -24.5],
+    [12, 7.1, -36],
+    [0, 7.1, -47],
+    [0, 11.6, -26.4],
+    [-8.7, 11.6, -36],
+    // In the crater, and one that only the volcano can throw you up to.
+    [3, 13.9, -35],
+    [-3, 13.9, -35],
+    [0, 11.8, -35],
+    [0, 17.6, -35],
+  ],
+  baddies: [
+    { x: -3, y: 1.6, z: -18.8, roam: 1.2, color: "#f0653a" },
+    { x: 0, y: 6.1, z: -23.2, roam: 0.9, color: "#f2a33c", size: 0.8 },
+    { x: -10, y: 1.6, z: -22.5, roam: 1, color: "#d9483b", size: 1.2 },
+    { x: 24, y: 1.6, z: -19.5, roam: 1.6, color: "#f0653a" },
+    { x: -26, y: 1.6, z: -17.5, roam: 1.4, color: "#f2a33c" },
+  ],
+};
+
 const FLATS: Building = { x: 17, y: 1.5, z: -20.5, w: 16, d: 17, h: 7, color: "#f4a261", roof: "#d9774a" };
 const SKYSCRAPER: Building = { x: 34, y: 1.5, z: -20.5, w: 16, d: 17, h: 15, color: "#7f8fe0", roof: "#5b69bd" };
 
@@ -392,4 +489,4 @@ const TOILET: Design = {
 };
 
 /** Played in this order. */
-export const DESIGNS = [ISLANDS, SNOW, BIG_MONSTER, TOILET];
+export const DESIGNS = [ISLANDS, SNOW, BIG_MONSTER, VOLCANO, TOILET];

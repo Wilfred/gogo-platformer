@@ -2,7 +2,9 @@ import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 import { type Building, type Design, type Rock, SEABED } from "./designs";
 import { Gem } from "./gems";
+import { lavaMaterial, paint } from "./lava";
 import { createRolls, Toilet } from "./toilet";
+import { Volcano } from "./volcano";
 
 export interface Level {
   design: Design;
@@ -14,7 +16,10 @@ export interface Level {
   /** Big things that can't be climbed, but that block the view. */
   opaque: Set<number>;
   toilet?: Toilet;
-  /** The height of the water at this point, which is 0 except in the toilet. */
+  volcano?: Volcano;
+  /** The pool of lava up high, if this level has one. */
+  pool?: Toilet | Volcano;
+  /** The height of the sea at this point, or of the pool when in it. */
   waterAt(position: THREE.Vector3): number;
   addGem(position: THREE.Vector3): Gem;
   /**
@@ -343,9 +348,22 @@ function createSeabed({ world, sand }: Design) {
   return mesh;
 }
 
-function createWater({ world, water }: Design) {
+/** The sea, when it is made of lava. */
+function createLavaSea(water: string, bright: string) {
+  const geometry = new THREE.PlaneGeometry(420, 420, 84, 84).rotateX(-Math.PI / 2).toNonIndexed();
+  const dark = new THREE.Color(water);
+  const light = dark.clone().lerp(new THREE.Color(bright), 0.6);
+  const middle = dark.clone().lerp(light, 0.4);
+  paint(geometry, (x, z) => {
+    const patch = Math.sin(x * 0.21 + Math.sin(z * 0.13) * 2) + Math.sin(z * 0.27 + Math.sin(x * 0.17) * 2);
+    return patch > 1 ? light : patch > 0.4 ? middle : dark;
+  });
+  return new THREE.Mesh(geometry, lavaMaterial(0.84));
+}
+
+function createSea(water: string) {
   const geometry = new THREE.PlaneGeometry(420, 420, 90, 90).rotateX(-Math.PI / 2);
-  const mesh = new THREE.Mesh(
+  return new THREE.Mesh(
     geometry,
     new THREE.MeshPhongMaterial({
       color: water,
@@ -358,8 +376,12 @@ function createWater({ world, water }: Design) {
       depthWrite: false,
     }),
   );
+}
+
+function createWater({ world, water, lavaSea }: Design) {
+  const mesh = lavaSea ? createLavaSea(water, lavaSea) : createSea(water);
   mesh.position.set(world.x, 0, world.z);
-  const position = geometry.attributes.position;
+  const position = mesh.geometry.attributes.position;
   return {
     mesh,
     update(time: number) {
@@ -434,9 +456,9 @@ function createFish(schools: Design["fish"]) {
   };
 }
 
-function createSeaweed({ world }: Design) {
+function createSeaweed({ world, lavaSea }: Design) {
   const group = new THREE.Group();
-  const material = flat("#2f9e77");
+  const material = flat(lavaSea ? "#ffb53d" : "#2f9e77");
   for (let i = 0; i < 70; i++) {
     const height = random(1, 3);
     const mesh = new THREE.Mesh(new THREE.ConeGeometry(0.16, height, 4), material);
@@ -451,7 +473,7 @@ function createSeaweed({ world }: Design) {
   return group;
 }
 
-function createFlag(rock: Rock) {
+function createFlag({ x, z, top }: Design["flag"]) {
   const flag = new THREE.Group();
   const pole = shadowed(
     new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 3.4, 6), flat("#f4efe2")),
@@ -465,7 +487,7 @@ function createFlag(rock: Rock) {
   );
   cloth.position.set(0.8, 2.8, 0);
   flag.add(pole, cloth);
-  flag.position.set(rock.x, rock.top, rock.z);
+  flag.position.set(x, top, z);
   return flag;
 }
 
@@ -531,7 +553,13 @@ export function createLevel(design: Design): Level {
     scene.add(toilet.group);
     toilet.build(world, climbable, opaque);
   }
-  const waterAt = (position: THREE.Vector3) => toilet?.surfaceAt(position) ?? 0;
+  const volcano = design.volcano && new Volcano(design.volcano);
+  if (volcano) {
+    scene.add(volcano.group);
+    volcano.build(world, climbable);
+  }
+  const pool = toilet ?? volcano;
+  const waterAt = (position: THREE.Vector3) => pool?.surfaceAt(position) ?? 0;
 
   for (const [x, y, z, count] of design.rolls ?? []) {
     const { group, collider } = createRolls(x, y, z, count);
@@ -600,6 +628,8 @@ export function createLevel(design: Design): Level {
     climbable,
     opaque,
     toilet,
+    volcano,
+    pool,
     waterAt,
     addGem,
     bonkStatue(feet) {

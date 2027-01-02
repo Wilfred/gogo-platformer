@@ -239,13 +239,13 @@ button:focus-visible {
 
 #levels {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 170px));
+  grid-template-columns: repeat(5, minmax(0, 170px));
   gap: 16px;
 }
 
 @media (orientation: portrait) {
   #levels {
-    grid-template-columns: repeat(2, minmax(0, 170px));
+    grid-template-columns: repeat(3, minmax(0, 170px));
   }
 }
 

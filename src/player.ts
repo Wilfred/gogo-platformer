@@ -54,6 +54,8 @@ export class Player {
   private sinceGround = 0;
   private sinceJump = Infinity;
   private grabCooldown = 0;
+  /** Time left of being thrown. */
+  private glide = 0;
   private mantle = { time: 0, from: new THREE.Vector3(), to: new THREE.Vector3() };
 
   constructor(private level: Level) {
@@ -100,13 +102,15 @@ export class Player {
     const grounded = this.state === "ground";
     this.sinceGround = grounded ? 0 : this.sinceGround + dt;
 
-    const grip = grounded ? 14 : 5;
+    this.glide = grounded ? 0 : this.glide - dt;
+    const thrown = this.glide > 0;
+    const grip = grounded ? 14 : thrown ? 0 : 5;
     velocity.x = THREE.MathUtils.damp(velocity.x, move.x * RUN_SPEED, grip, dt);
     velocity.z = THREE.MathUtils.damp(velocity.z, move.z * RUN_SPEED, grip, dt);
     this.turnTowards(move, dt);
 
     // Letting go of jump early cuts the jump short.
-    const gravity = velocity.y > 0 && !jumpHeld ? GRAVITY * 1.8 : GRAVITY;
+    const gravity = velocity.y > 0 && !jumpHeld && !thrown ? GRAVITY * 1.8 : GRAVITY;
     velocity.y = Math.max(velocity.y - gravity * dt, -MAX_FALL);
 
     if (this.sinceJump < JUMP_BUFFER && this.sinceGround < COYOTE_TIME) {
@@ -147,6 +151,10 @@ export class Player {
     const climb = -move.dot(wall) * CLIMB_SPEED;
     const shuffle = move.dot(side) * CLIMB_SPEED;
     const offset = side.multiplyScalar(shuffle * dt).setY(climb * dt);
+
+    // Carries on across the joins of things that are made of several pieces.
+    const ahead = this.castWall(wall.clone().negate(), WALL_GAP + 0.2);
+    if (ahead) this.rock = ahead.collider;
 
     const hit = this.nearestWall(offset);
     if (!hit) {
@@ -222,6 +230,14 @@ export class Player {
   /** Gets moved out of something solid. */
   push(offset: THREE.Vector3) {
     this.move(offset);
+  }
+
+  /** Gets thrown, letting go of anything. It can't be steered for `glide` seconds. */
+  launch(velocity: THREE.Vector3, glide: number) {
+    this.velocity.copy(velocity);
+    this.glide = glide;
+    this.rock = null;
+    this.letGo();
   }
 
   /** Gets taken along by something that is moving. */

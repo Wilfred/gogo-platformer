@@ -248,7 +248,56 @@ const stompy: Song = {
   ],
 };
 
-// ---- Level 4: sneaking up on the giant toilet ----
+// ---- Level 4: drums on the volcano ----
+
+const FIERY_CHORDS: Chord[] = ["Dm", "Dm", "F", "G", "Dm", "C", "Am", "Am"];
+const FIERY_TUNE = [
+  "D5 . D5 F5 . D5 A5 .",
+  "G5 F5 D5 . C5 . D5 .",
+  "F5 . F5 A5 . F5 C6 .",
+  "B5 A5 G5 . D5 . G5 .",
+  "A5 . A5 F5 . D5 F5 .",
+  "G5 . E5 . C5 . E5 .",
+  "A5 . E5 . C5 E5 A5 .",
+  "G5 . E5 . A4 . . .",
+];
+const FIERY_GROOVE: Groove = {
+  kick: "x..x..x.x..x..x.",
+  snare: "....o..o....x.oo",
+  hat: "x.oxx.oxx.oxx.ox",
+  bass: "1..1..5.1..1..8.",
+  strum: "x.....x...x.....",
+};
+
+const fiery: Song = {
+  dry: { tempo: 138, cutoff: 9500, echo: 0.1, wobble: 0 },
+  wet: { tempo: 96, cutoff: 750, echo: 0.4, wobble: 0.6 },
+  swing: 0.1,
+  sections: [
+    { groove: FIERY_GROOVE, chords: FIERY_CHORDS, tune: FIERY_TUNE, fill: true },
+    {
+      groove: { ...FIERY_GROOVE, sparkle: "0.1.2.1.0.1.2.1." },
+      chords: FIERY_CHORDS,
+      tune: FIERY_TUNE,
+      harmony: true,
+      fill: true,
+    },
+    {
+      // Mostly drums.
+      groove: {
+        kick: "x..x..x.x.x.x.x.",
+        snare: "..o.x..oo.o.x.xx",
+        hat: "x.x.x.x.x.x.x.x.",
+        bass: "1.....1.....5.7.",
+        sparkle: "0...2...1...2...",
+      },
+      chords: ["Dm", "Dm", "F", "C"],
+      fill: true,
+    },
+  ],
+};
+
+// ---- Level 5: sneaking up on the giant toilet ----
 
 const PLUMB_CHORDS: Chord[] = ["Am", "Am", "Dm", "E", "Am", "F", "E", "Am"];
 const PLUMB_TUNE = [
@@ -299,5 +348,5 @@ const plumby: Song = {
   ],
 };
 
-export const SONGS = { bouncy, snowy, stompy, plumby };
+export const SONGS = { bouncy, snowy, stompy, fiery, plumby };
 export type SongName = keyof typeof SONGS;

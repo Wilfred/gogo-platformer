@@ -331,6 +331,11 @@ function createEffects(output: Tone.Gain) {
     notes.forEach((note, i) => chime.triggerAttackRelease(note, gap, time + i * gap));
   };
 
+  const boom = new Tone.MembraneSynth({
+    volume: -3,
+    octaves: 4,
+    envelope: { attack: 0.001, decay: 0.9, sustain: 0, release: 0.3 },
+  }).connect(output);
   const sizzle = new Tone.NoiseSynth({
     volume: -16,
     noise: { type: "white" },
@@ -366,6 +371,27 @@ function createEffects(output: Tone.Gain) {
     bump: () => sweep([330, 130, 240, 110], 0.1),
     squash: () => sweep([180, 90, 700], 0.11),
     splash: () => splash.triggerAttackRelease(0.4, soon()),
+    // The toilet's last words.
+    groan: () => {
+      sweep([420, 300, 380, 190, 240, 110, 55], 0.25);
+      gurgle(0.9, 0.5);
+    },
+    pop: () => {
+      sweep([160, 900, 300], 0.09);
+      splash.triggerAttackRelease(0.5, soon());
+    },
+    quake: () => {
+      const start = Math.max(soon(), gurgled);
+      gurgled = start + 2.2;
+      throat.frequency.setValueAtTime(130, start);
+      throat.frequency.linearRampToValueAtTime(420, start + 1.9);
+      rumble.triggerAttackRelease(1.9, start);
+    },
+    erupt: () => {
+      const time = soon();
+      boom.triggerAttackRelease("G1", 0.8, time);
+      rush.triggerAttackRelease(1.6, time);
+    },
     boing: () => sweep([120, 420, 260, 700], 0.14),
     thud: () => {
       sweep([150, 45], 0.25);

@@ -2,6 +2,7 @@ import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 import type { ToiletSpot } from "./designs";
 import type { Gem } from "./gems";
+import { LavaPool } from "./lava";
 import { flat, shadowed } from "./level";
 import type { Player } from "./player";
 
@@ -37,11 +38,25 @@ const WALK_SPEED = 2;
 const CLIMB_SPEED = 2.4;
 const LEAP_TIME = 1.7;
 const LEAP_HEIGHT = 3;
+/**
+ * How it dies, in seconds: it goes dizzy, throws out whoever is in it, staggers,
+ * topples over backwards, lies there with its bottom showing, and goes pop.
+ */
+const DIZZY_TIME = 1.8;
+const STAGGER_TIME = 1.9;
+const TOPPLE_TIME = 1.3;
+const LIE_TIME = 1.6;
+const POP_TIME = 0.35;
+const THROW_SPEED = 17;
+const THROW_TIME = 1.55;
+/** Where they land, in front of it. */
+const THROW_TO = 9;
+
 /** How far its middle stays from a wall it is climbing. */
 const REACH = 8.2;
 
 type Rumble = "gurgle" | "flush";
-export type Noise = Rumble | "boing" | "thud";
+export type Noise = Rumble | "boing" | "thud" | "groan" | "pop";
 
 interface Leg {
   how: "walk" | "climb" | "leap";
@@ -88,7 +103,7 @@ export class Toilet {
   private rest = REST_TIME;
   private readonly arms: { joint: THREE.Group; elbow: THREE.Group }[] = [];
 
-  private readonly water: THREE.Mesh;
+  private readonly pool: LavaPool;
   private readonly button: THREE.Mesh;
   private readonly pupils: THREE.Mesh[] = [];
   private readonly brows: THREE.Mesh[] = [];
@@ -98,9 +113,17 @@ export class Toilet {
   private left = 0;
   private quiet = 4;
   private pressed = false;
-  private happy = false;
+  /** How long it has been dying for, or null while it is well. */
+  private dying: number | null = null;
+  /** Whether it threw the player out as it died. */
+  threw = false;
+  private readonly crosses: THREE.Mesh[] = [];
+  private climbable!: Set<number>;
+  private opaque!: Set<number>;
   private time = 0;
   private level = WATER;
+  /** How much higher it is drawn while it lies on its back. */
+  private raised = 0;
 
   constructor(private spot: ToiletSpot) {
     this.at.set(spot.x, spot.y, spot.z);
@@ -193,7 +216,9 @@ export class Toilet {
     this.addLadder(2.8, 3.4, -INNER * FLAT + 0.2, 1);
     this.addLadder(3, 0, OUTER * FLAT + 0.25, 0);
     this.addArms();
-    this.water = this.addWater();
+    this.pool = new LavaPool(INNER, spot.lava, spot.swirl);
+    this.pool.group.position.y = WATER;
+    this.group.add(this.pool.group);
   }
 
   /** Up onto each building in turn, and then back the same way. */
@@ -221,6 +246,8 @@ export class Toilet {
   /** Makes it solid. */
   build(world: RAPIER.World, climbable: Set<number>, opaque: Set<number>) {
     this.world = world;
+    this.climbable = climbable;
+    this.opaque = opaque;
     // Fixed, and put in each new place, as the player can't walk freely on a
     // kinematic body.
     this.body = world.createRigidBody(
@@ -261,6 +288,12 @@ export class Toilet {
       this.add(eye, flat("#ffffff"), side * 1.75, EYES, TANK.front);
       const pupil = new THREE.SphereGeometry(0.55, 8, 6).scale(1, 1, 0.3);
       this.pupils.push(this.add(pupil, flat("#2c2a44"), side * 1.75, EYES, TANK.front + 0.32));
+      for (const turn of [-1, 1]) {
+        const cross = new THREE.BoxGeometry(1.9, 0.42, 0.3).rotateZ((turn * Math.PI) / 4);
+        const mesh = this.add(cross, flat("#2c2a44"), side * 1.75, EYES, TANK.front + 0.4);
+        mesh.visible = false;
+        this.crosses.push(mesh);
+      }
       const brow = new THREE.BoxGeometry(2.7, 0.5, 0.5);
       this.brows.push(this.add(brow, flat("#4b4560"), side * 1.75, EYES + 1.3, TANK.front + 0.3));
     }
@@ -318,43 +351,9 @@ export class Toilet {
     );
   }
 
-  private addWater() {
-    const geometry = new THREE.RingGeometry(0.01, INNER, 32, 8)
-      .rotateX(-Math.PI / 2)
-      .toNonIndexed();
-    const { position } = geometry.attributes;
-    const colors: number[] = [];
-    const light = new THREE.Color(this.spot.swirl);
-    const dark = new THREE.Color(this.spot.lava);
-    for (let i = 0; i < position.count; i += 3) {
-      // Each triangle is one colour, in spiral arms so that it can be seen turning.
-      const x = (position.getX(i) + position.getX(i + 1) + position.getX(i + 2)) / 3;
-      const z = (position.getZ(i) + position.getZ(i + 1) + position.getZ(i + 2)) / 3;
-      const arm = Math.sin(Math.atan2(z, x) * 3 + Math.hypot(x, z) * 1.1);
-      const tint = dark.clone().lerp(light, arm > 0.5 ? 0.6 : 0);
-      for (let corner = 0; corner < 3; corner++) colors.push(tint.r, tint.g, tint.b);
-    }
-    geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
-    const mesh = new THREE.Mesh(
-      geometry,
-      // Not shaded by the sun, so that it glows.
-      new THREE.MeshBasicMaterial({
-        vertexColors: true,
-        transparent: true,
-        opacity: 0.8,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-      }),
-    );
-    mesh.position.y = WATER;
-    const glow = new THREE.PointLight(this.spot.swirl, 60, 14);
-    glow.position.y = WATER + 1.2;
-    this.group.add(mesh, glow);
-    return mesh;
-  }
-
   /** The height of the water here, or null outside the bowl. */
   surfaceAt({ x, y, z }: THREE.Vector3) {
+    if (this.empty) return null;
     const position = this.at;
     const inside =
       Math.hypot(x - position.x, z - position.z) < INNER &&
@@ -363,18 +362,81 @@ export class Toilet {
     return inside ? position.y + this.level : null;
   }
 
-  /** Cheers it up, once all its gems are gone. */
-  cheerUp() {
-    this.happy = true;
+  /** Whether it has thrown everyone out, and can't be touched any more. */
+  private get empty() {
+    return this.dying !== null && this.dying >= DIZZY_TIME;
+  }
+
+  /** It can't live without its gems. */
+  die() {
+    if (this.dying !== null) return;
+    this.dying = 0;
     this.start("flush");
+    for (const pupil of this.pupils) pupil.visible = false;
+    for (const cross of this.crosses) cross.visible = true;
+  }
+
+  /** Returns the noise to make, if any. */
+  private expire(dt: number, player: Player): Noise | null {
+    const before = this.dying!;
+    const now = (this.dying = before + dt);
+    const passed = (time: number) => before < time && now >= time;
+    this.before.copy(this.at);
+
+    if (passed(DIZZY_TIME)) {
+      if (this.carries(player, true)) {
+        const aim = this.at.clone().sub(player.position);
+        aim.z += THROW_TO;
+        player.launch(aim.divideScalar(THROW_TIME).setY(THROW_SPEED), THROW_TIME);
+        this.threw = true;
+      }
+      for (const handle of this.handles) {
+        this.climbable.delete(handle);
+        this.opaque.delete(handle);
+      }
+      this.world.removeRigidBody(this.body);
+      this.world.step();
+      // The last of the lava, in the bottom of the bowl.
+      this.pool.group.position.y = FLOOR + 0.1;
+      this.pool.group.scale.setScalar(0.5);
+      return "groan";
+    }
+    const falls = DIZZY_TIME + STAGGER_TIME;
+    const landed = falls + TOPPLE_TIME;
+    const pop = landed + LIE_TIME;
+    if (now < falls) {
+      // Sways about, more and more.
+      const sway = now < DIZZY_TIME ? 0.035 * (now / DIZZY_TIME) : 0.12;
+      const turn = Math.sin(now * 6) * sway;
+      this.group.rotation.z = THREE.MathUtils.damp(this.group.rotation.z, turn, 9, dt);
+    } else if (now < pop) {
+      // Falls slowly at first, and then bounces a little.
+      const fall = THREE.MathUtils.clamp((now - falls) / TOPPLE_TIME, 0, 1) ** 3;
+      const bounce = Math.exp(-(now - landed) * 4) * Math.abs(Math.sin((now - landed) * 9)) * 0.12;
+      this.group.rotation.set((-fall * Math.PI) / 2 + (now > landed ? bounce : 0), 0, 0);
+      // Lies on the back of its tank, and not under the ground.
+      // If it was halfway up a wall, it falls back down to the bottom.
+      const [leg] = this.legs;
+      const ground = !leg ? this.at.y : leg.how === "climb" ? Math.min(this.from.y, leg.to.y) : leg.to.y;
+      this.raised = (ground - this.at.y - TANK.back) * fall;
+    } else {
+      const left = Math.max(0, 1 - (now - pop) / POP_TIME);
+      this.group.scale.setScalar(Math.max(left * (1 + 1.2 * (1 - left)), 0.001));
+      this.pool.light.intensity = 0;
+    }
+    if (passed(landed)) return "thud";
+    return passed(pop) ? "pop" : null;
+  }
+
+  /** The middle of it, wherever it has got to. */
+  get middle() {
+    return new THREE.Vector3(0, 6, 0).applyEuler(this.group.rotation).add(this.group.position);
   }
 
   /** Somewhere on the water for a bubble to pop, while it is rumbling. */
   bubble() {
-    if (!this.rumble || Math.random() > (this.rumble === "flush" ? 0.35 : 0.16)) return null;
-    const angle = Math.random() * Math.PI * 2;
-    const r = Math.sqrt(Math.random()) * (INNER - 1);
-    return new THREE.Vector3(Math.cos(angle) * r, this.level, Math.sin(angle) * r).add(this.at);
+    if (!this.rumble || this.empty || Math.random() > (this.rumble === "flush" ? 0.35 : 0.16)) return null;
+    return this.pool.spot().add(this.at);
   }
 
   private start(rumble: Rumble) {
@@ -384,10 +446,13 @@ export class Toilet {
   }
 
   /** Whether the player is in it, on it or holding onto it. */
-  private carries(player: Player) {
+  private carries(player: Player, emptying = false) {
+    if (this.empty && !emptying) return false;
     if (player.holding) return this.handles.has(player.holding.handle);
     if (this.surfaceAt(player.position) !== null) return true;
     const { x, y, z } = player.position.clone().sub(this.at);
+    // By now there is no lava, but someone may still be in the bowl.
+    if (emptying && Math.hypot(x, z) < INNER && y > 0 && y < RIM) return true;
     const above = Math.hypot(x, z) < OUTER + 0.3 || (Math.abs(x) < 4.9 && z < 0 && z > -11.3);
     return above && y > 3 && y < TANK.top + 4;
   }
@@ -462,7 +527,12 @@ export class Toilet {
     let out = [0.3, 0.3];
     let swing = [0, 0];
     let bend = [-0.5, -0.5];
-    if (how === "climb") {
+    if (this.dying !== null) {
+      // Flails about, and then flops.
+      const flail = this.dying < DIZZY_TIME + STAGGER_TIME + TOPPLE_TIME ? 1 : 0;
+      out = [1.7 + Math.sin(t * 15) * 0.8 * flail, 1.7 + Math.cos(t * 13) * 0.8 * flail];
+      bend = [0, 0];
+    } else if (how === "climb") {
       const pull = Math.sin(this.grip(this.from.distanceTo(this.legs[0].to)) / 2) * 0.6;
       out = [2.3 - pull, 2.5 + pull];
       bend = [-0.3, -0.2];
@@ -476,9 +546,9 @@ export class Toilet {
       swing = [-0.7, -0.7];
       bend = [-1.2 + Math.sin(t * 20) * 0.1, -1.2 - Math.sin(t * 20) * 0.1];
     } else if (t % 7 < 2.5) {
-      // Waves, or shakes its fist.
+      // Shakes its fist.
       out = [0.3, 2.6 + Math.sin(t * 8) * 0.3];
-      bend = [-0.5, this.happy ? 0 : -0.9 + Math.sin(t * 16) * 0.4];
+      bend = [-0.5, -0.9 + Math.sin(t * 16) * 0.4];
     }
     this.arms.forEach(({ joint, elbow }, i) => {
       const side = i ? 1 : -1;
@@ -491,13 +561,15 @@ export class Toilet {
   /** Draws it part of the way between its last two places. */
   draw(between: number) {
     this.group.position.lerpVectors(this.before, this.at, between);
+    this.group.position.y += this.raised;
   }
 
   /** Returns the noise to make, if it has just started one. */
   step(dt: number, player: Player): Noise | null {
     this.time += dt;
-    this.travel(dt, player);
+    if (this.dying === null) this.travel(dt, player);
     this.moveArms(dt);
+    if (this.empty) return this.expire(dt, player);
     const local = player.position.clone().sub(this.at);
 
     const pressed =
@@ -528,7 +600,8 @@ export class Toilet {
     const length = this.rumble === "flush" ? FLUSH_TIME : GURGLE_TIME;
     const force = this.rumble ? Math.sin((this.left / length) * Math.PI) : 0;
     this.level = WATER - (this.rumble === "flush" ? force * FLUSH_DROP : 0);
-    this.swirl(dt, force);
+    this.pool.group.position.y = this.level;
+    this.pool.update(dt, this.time, force);
 
     const waddle = this.legs[0]?.how === "walk" ? Math.sin(this.time * 9) * 0.02 : 0;
     this.group.rotation.z = Math.sin(this.time * 31) * 0.006 * force + waddle;
@@ -542,20 +615,8 @@ export class Toilet {
 
     const { started } = this;
     this.started = null;
-    return started;
-  }
-
-  private swirl(dt: number, force: number) {
-    this.water.rotation.y += (0.15 + force * 3) * dt;
-    this.water.position.y = this.level;
-    const { position } = this.water.geometry.attributes;
-    for (let i = 0; i < position.count; i++) {
-      const [x, z] = [position.getX(i), position.getZ(i)];
-      const r = Math.hypot(x, z) / INNER;
-      const ripple = Math.sin(x * 2 + this.time * 3) * Math.cos(z * 2 + this.time * 2.3);
-      position.setY(i, ripple * (0.04 + force * 0.12) - force * 1.1 * (1 - r) ** 2);
-    }
-    position.needsUpdate = true;
+    const noise = this.dying === null ? null : this.expire(dt, player);
+    return noise ?? started;
   }
 
   /** The eyes follow the player. */
@@ -569,9 +630,9 @@ export class Toilet {
       pupil.position.x = THREE.MathUtils.damp(pupil.position.x, side * 1.75 + to.x, 8, dt);
       pupil.position.y = THREE.MathUtils.damp(pupil.position.y, EYES + to.y, 8, dt);
       const brow = this.brows[i];
-      const tilt = side * (this.happy ? -0.2 : 0.32 + force * 0.15);
+      const tilt = side * (this.dying === null ? 0.32 + force * 0.15 : -0.3);
       brow.rotation.z = THREE.MathUtils.damp(brow.rotation.z, tilt, 6, dt);
-      const height = EYES + (this.happy ? 1.8 : 1.3) + Math.sin(this.time * 24) * 0.1 * force;
+      const height = EYES + (this.dying === null ? 1.3 : 1.9) + Math.sin(this.time * 24) * 0.1 * force;
       brow.position.y = THREE.MathUtils.damp(brow.position.y, height, 10, dt);
     });
   }

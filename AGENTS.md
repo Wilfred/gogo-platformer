@@ -45,11 +45,14 @@ with ideas, and we build them and play them together.
 
 - `npm run dev` starts a local server. `npm run build` type-checks and builds.
 - `src/designs.ts`: what is in each level: islands, gems, baddies, trees, colours
-  and song. Add `#snow`, `#monster` or `#toilet` to the address to start in that level.
+  and song. Add `#snow`, `#monster`, `#volcano` or `#toilet` to the address
+  to start in that level.
   Each level also needs a picture button in the pause menu in `index.html`.
 - `src/level.ts`: builds a level from its design, including the statues.
-- `src/toilet.ts`: the giant toilet, its ladders, gurgling, flushing and climbing
-  up buildings, and the toilet rolls.
+- `src/toilet.ts`: the giant toilet, its ladders, gurgling, flushing, climbing
+  up buildings and dying, and the toilet rolls.
+- `src/volcano.ts`: the volcano, its lava streams and its eruptions.
+- `src/lava.ts`: how lava looks.
 - `src/gems.ts`: how gems look, sparkle and drop.
 - `src/baddies.ts`: how the monsters behave, including the big one.
 - `src/monster.ts`: how the monsters look and all their moves.

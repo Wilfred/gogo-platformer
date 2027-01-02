@@ -32,6 +32,14 @@ export class FollowCamera {
     this.target.y += 1.3;
   }
 
+  /** Jumps straight to a new view, looking from `yaw` round the player. */
+  cut(yaw: number, pitch: number) {
+    this.yaw = yaw;
+    this.pitch = pitch;
+    this.distance = DISTANCE;
+    this.low = false;
+  }
+
   /** Turns stick or key input into a world-space direction. */
   toWorld({ x, y }: { x: number; y: number }) {
     return new THREE.Vector3(x, 0, -y).applyAxisAngle(THREE.Object3D.DEFAULT_UP, this.yaw);
