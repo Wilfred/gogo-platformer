@@ -123,6 +123,8 @@ function enter() {
   say(`Find all ${level.gems.length} gems, then climb to the red flag`);
 }
 
+const inLava = (position: THREE.Vector3) => level.toilet?.surfaceAt(position) != null;
+
 function collectGems() {
   const middle = player.position.clone();
   middle.y += 0.8;
@@ -194,14 +196,17 @@ function step() {
   const rumble = level.toilet?.step(STEP, player);
   if (rumble) sound.play(rumble);
   const bubble = level.toilet?.bubble();
-  if (bubble) particles.burst(bubble, "#dff6ff", 5, 5);
+  if (bubble) particles.burst(bubble, Math.random() < 0.5 ? "#ff5a1f" : "#ffc23d", 6, 5);
   const enteredWater = player.state === "swim" && before === "air";
   const leapt = before === "swim" && player.state === "air";
   if (enteredWater || leapt) {
     const surface = player.position.clone().setY(level.waterAt(player.position) + 0.1);
-    particles.burst(surface, "#dff6ff", enteredWater ? 24 : 12, 5);
+    particles.burst(surface, inLava(player.position) ? "#ff7a1f" : "#dff6ff", enteredWater ? 24 : 12, 5);
   }
-  if (enteredWater) sound.play("splash");
+  if (enteredWater) {
+    sound.play("splash");
+    if (inLava(player.position)) sound.play("sizzle");
+  }
   sound.setUnderwater(player.state === "swim");
   if (!won) {
     baddies.update(STEP, player, (kind, at) => {
@@ -250,7 +255,8 @@ function render(now: number) {
 
   const under = follow.camera.position.y < level.waterAt(follow.camera.position);
   const look = under ? DEEP : SKY;
-  fog.color.set(under ? level.design.deep : level.design.sky);
+  const { deep, sky, toilet } = level.design;
+  fog.color.set(!under ? sky : toilet && inLava(follow.camera.position) ? toilet.deep : deep);
   fog.near = look.near;
   fog.far = look.far;
 

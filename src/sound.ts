@@ -331,6 +331,12 @@ function createEffects(output: Tone.Gain) {
     notes.forEach((note, i) => chime.triggerAttackRelease(note, gap, time + i * gap));
   };
 
+  const sizzle = new Tone.NoiseSynth({
+    volume: -16,
+    noise: { type: "white" },
+    envelope: { attack: 0.02, decay: 1.1, sustain: 0 },
+  }).connect(new Tone.Filter(4500, "highpass").connect(output));
+
   let gurgled = 0;
   const gurgle = (length: number, delay = 0) => {
     const start = Math.max(soon() + delay, gurgled);
@@ -360,6 +366,7 @@ function createEffects(output: Tone.Gain) {
     bump: () => sweep([330, 130, 240, 110], 0.1),
     squash: () => sweep([180, 90, 700], 0.11),
     splash: () => splash.triggerAttackRelease(0.4, soon()),
+    sizzle: () => sizzle.triggerAttackRelease(1, soon()),
     win: () => tune(["C5", "E5", "G5", "C6", "G5", "C6", "E6", "G6"], 0.13),
   };
 }

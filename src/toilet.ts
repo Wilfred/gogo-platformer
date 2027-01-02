@@ -48,7 +48,7 @@ function glossy(color: string, glow: string) {
   return material;
 }
 
-/** A giant, grumpy toilet with a pool in its bowl, and a ladder to get out. */
+/** A giant, grumpy toilet with lava in its bowl, and a ladder to get out. */
 export class Toilet {
   readonly group = new THREE.Group();
   readonly parts: Part[] = [];
@@ -71,8 +71,7 @@ export class Toilet {
     this.group.position.set(spot.x, spot.y, spot.z);
     const china = glossy(spot.color, "#3c464c");
     const seat = glossy(spot.seat, "#30141f");
-    // Tinted, as white is dazzling in the sun.
-    const inside = glossy("#a5d3ea", "#000000");
+    const inside = glossy("#8f3a2c", "#3a0c04");
 
     // The bowl, as an outline spun round, going up the outside and down the inside.
     const spin = (outline: [r: number, y: number][], material: THREE.Material) =>
@@ -211,8 +210,8 @@ export class Toilet {
       .toNonIndexed();
     const { position } = geometry.attributes;
     const colors: number[] = [];
-    const light = new THREE.Color("#b5f0ff");
-    const dark = new THREE.Color(this.spot.water);
+    const light = new THREE.Color(this.spot.swirl);
+    const dark = new THREE.Color(this.spot.lava);
     for (let i = 0; i < position.count; i += 3) {
       // Each triangle is one colour, in spiral arms so that it can be seen turning.
       const x = (position.getX(i) + position.getX(i + 1) + position.getX(i + 2)) / 3;
@@ -224,17 +223,19 @@ export class Toilet {
     geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
     const mesh = new THREE.Mesh(
       geometry,
-      new THREE.MeshPhongMaterial({
+      // Not shaded by the sun, so that it glows.
+      new THREE.MeshBasicMaterial({
         vertexColors: true,
-        flatShading: true,
         transparent: true,
-        opacity: 0.62,
+        opacity: 0.8,
         side: THREE.DoubleSide,
         depthWrite: false,
       }),
     );
     mesh.position.y = WATER;
-    this.group.add(mesh);
+    const glow = new THREE.PointLight(this.spot.swirl, 60, 14);
+    glow.position.y = WATER + 1.2;
+    this.group.add(mesh, glow);
     return mesh;
   }
 

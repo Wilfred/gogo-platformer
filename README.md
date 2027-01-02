@@ -6,7 +6,7 @@ islands with a giant stone monster, a [snowy
 one](https://wilfred.github.io/gogo-platformer/#snow) with a giant snowman,
 [one big monster](https://wilfred.github.io/gogo-platformer/#monster) with all
 the gems, and [a giant gurgling
-toilet](https://wilfred.github.io/gogo-platformer/#toilet) with gems in its bowl.
+toilet](https://wilfred.github.io/gogo-platformer/#toilet) with gems in its bowl of lava.
 
 **[Play it in your browser](https://wilfred.github.io/gogo-platformer/)**
 

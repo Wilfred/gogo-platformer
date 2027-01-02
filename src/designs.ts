@@ -29,14 +29,18 @@ export interface BaddieSpot {
   boss?: { sizes: number[]; gems: number };
 }
 
-/** A giant toilet, facing +z, with a pool in its bowl. */
+/** A giant toilet, facing +z, with a pool of lava in its bowl. It is safe to swim in. */
 export interface ToiletSpot {
   x: number;
   y: number;
   z: number;
   color: string;
   seat: string;
-  water: string;
+  lava: string;
+  /** The bright stripes that swirl round in it. */
+  swirl: string;
+  /** How it looks from inside. */
+  deep: string;
 }
 
 /** A gem at a point, or stuck to the side of a rock, `angle` round from +x. */
@@ -310,7 +314,7 @@ const TOILET: Design = {
   ],
   flag: TOWEL_TOWER,
   arches: [],
-  toilet: { x: 0, y: 1.6, z: -22, color: "#f7fafc", seat: "#f08cb4", water: "#3d9fe0" },
+  toilet: { x: 0, y: 1.6, z: -22, color: "#f7fafc", seat: "#f08cb4", lava: "#e8330c", swirl: "#ff9a1f", deep: "#a82408" },
   rolls: [
     // Giant steps up to the seat.
     [-10.5, 1.6, -12.5, 1],
